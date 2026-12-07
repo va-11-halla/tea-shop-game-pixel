@@ -84,6 +84,39 @@ npm test               # 只跑测试
 
 预览：用 Cocos Creator 3.8 打开本仓库 → 双击场景 → 预览。
 
+## 在编辑器里继续制作（MCP）
+
+工程自带 `extensions/cocos-mcp-server`（v1.5.4，注册 50 个工具）。编辑器打开后会在 `http://127.0.0.1:3000/mcp` 起服务，
+可以用命令行直接驱动编辑器（改节点、读场景树、刷资源、看控制台）：
+
+```bash
+node .mcp-probe.mjs                            # 握手 + 工具清单 + 一次真实调用
+node .mcp-call.mjs --list                      # 列出全部工具
+node .mcp-call.mjs --schema scene_scene_management   # 看某个工具的入参
+node .mcp-call.mjs scene_scene_management '{"action":"open","scenePath":"db://assets/scenes/MainFormal.scene"}'
+node .mcp-call.mjs scene_scene_hierarchy '{"includeComponents":true}'
+node .mcp-call.mjs scene_scene_query_system '{"action":"check_script","className":"WorldView"}'
+node .mcp-call.mjs debug_debug_console '{"action":"get_logs","filter":"error"}'
+```
+
+启动编辑器（Git Bash 下必须先摘掉 `ELECTRON_RUN_AS_NODE` / `NODE_OPTIONS`，否则会被当成 Node 进程）：
+
+```bash
+env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS "D:/ai project/Engines/CocosCreator/3.8.8/CocosCreator.exe" --project "D:\games\teacooking_pixel"
+```
+
+如果从带作业对象约束的终端启动，会看到 `GPU process exited unexpectedly (exit_code=5)` 后直接退出
+（GPU / network service 子进程被拒绝创建），改成让 WMI 派生进程即可：
+
+```powershell
+$c = '"D:\ai project\Engines\CocosCreator\3.8.8\CocosCreator.exe" --project "D:\games\teacooking_pixel"'
+([wmiclass]'Win32_Process').Create($c)
+```
+
+> 扩展的 `node_modules` 不入库：新克隆的仓库需要先 `cd extensions/cocos-mcp-server && npm i`，
+> 否则编辑器会报 `Cannot find module 'uuid'`，MCP 起不来。
+
+
 ## 两个场景
 
 | 场景 | 用途 | 表现 |

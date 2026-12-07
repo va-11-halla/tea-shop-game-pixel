@@ -90,50 +90,36 @@ Bootstrap.services.config  →  MainScene → LevelSession
 ## 表现层与场景
 
 - 两个场景共用同一套节点骨架：`Bootstrap`（根）、`Canvas`（World / Hud / Popups / WorldView）、`MainCamera`（挂 `MainScene`）。
-  - `Main.scene`：原型，`WorldView.formalArt = false`，正交方形环 + 全代码色块；
-  - `MainFormal.scene`：正式，`formalArt = true`，等距菱形环 + 背景/传送带美术图。
+  - `Main.scene`：原型，`WorldView.formalArt = false`，CRT 覆盖层较淡；
+  - `MainFormal.scene`：正式，`formalArt = true`，霓虹招牌 / 雨夜窗 / 扫描线全开。
   两者挂同一个组件类，差别只有这一个开关，玩法与命中判定完全共用。
-- `WorldView` 负责方形传送带（两个端口标注）、带上的小料与容器、垃圾桶、飘字、提示与点击分发；订单卡由 `OrderCards` 绘制，底部**台面**与道具按钮由 `PantryBar` 绘制，弹窗基座为 `popups/ModalPanel`。
+- **像素版不再有正交 / 等距两套几何**：`world/layout.ts` 只有一份 1080 宽的方形环排版，
+  `setLayoutMode` / `worldScaleValue` 仅作为兼容旧字段的空实现保留（世界缩放刻意不做，
+  非整数倍缩放会破坏像素网格）。`isoScene.ts` / `beltScene.ts` / `beltArt.ts` / `stationArt.ts` 已删除。
+- `WorldView` 负责方形传送带（两个端口标注 + 中央 OPEN 徽标）、带上的小料与容器、垃圾桶、飘字、提示与点击分发；
+  订单卡由 `OrderCards` 绘制，底部**台面**与道具按钮由 `PantryBar` 绘制，弹窗基座为 `popups/ModalPanel`。
 - 底部台面是一整行：左侧两个固定容器槽（碗 / 碟），右侧是当前分类页的小料；上方是分类页签（底料 / 小料 / 果料 / 浇头）。
   每页列出该分类下的全部原始原料，本关菜单用不到的置灰。
-  单页最多 5 个槽（`PANTRY.maxSlots`）：槽再密就只剩 72px 宽，图标和工序文字都得缩号、手指也点不准，
-  所以超过 5 项的**分类拆成多页**（小料 9 项 → `小料 1/2` 5 个 + `小料 2/2` 4 个）。
+  单页最多 8 个槽（`PANTRY.maxSlots`），超过就**分类拆成多页**（小料 9 项 → `小料 1/2` + `小料 2/2`）。
   分组与拆页规则在 `world/pantryPages.ts`（纯函数，有单测），页签宽度随页数自适应（`layout.tabWidth`）。
   **页签只要这一页有槽位就一定翻过去**（本关用不到的料是「置灰但仍看得到」的，只补一句提示）；
-  当前页只做范围收敛（`resolvePantryIndex`），不会因为「这一页没有可用料」把玩家弹回别的页 ——
-  那样表现就是页签点不动，拆页后尤其明显。
-- 几何与命中判断集中在 `world/layout.ts`（原型 / HUD）与 `world/isoScene.ts`（正式场景），纯 TS，可用 `node --test` 验证；美术图由 `art/ArtLibrary` 按 `art_map.csv` 加载，缺失时回退到代码绘制。
-- `layout.ts` 有一个模块级模式开关 `setLayoutMode('proto' | 'iso')`，只改「相位 → 屏幕坐标」这一层映射：
-  - `proto`：`beltPoint` 返回正交方环坐标，工作台收在环内侧四角；
-  - `iso`：正式场景直接用图 1 当整张底图（`bg_wall.jpg` 是 1080×1920 的完整场景，传送带和四台料理台都已烘焙在内）；
-    物品 / 端口 / 存取区沿 `world/beltScene.ts` 的 28 条格线中点插值（`isoScene.beltPoint`）走，
-    工作区中心与料槽锚点从图 1 逐台实测（`ISO_STATIONS`）。「本关不用」只体现在火候环/料槽状态上，
-    不再重画或压暗台子美术。
-  切换时 `applyLayoutMode()` 重算 `STATION_BOX` / `STATION_SLOT` / `STATION_STOCK` / `STATION_LAYOUT` / `PORT_POINTS`
-  这些派生常量；组件读的是 `export let` 的活绑定，所以不需要各自重算。
-  `STATION_BOX` 现在只在 `proto` 模式和「料理台美术没加载出来」时兜底用。
-- **正式场景的遮挡关系已经烘焙在图 1 里**：运行时只叠玩法层（分隔线、物品、端口、存取区、火候环），
-  不再拆传送带贴图、也不再按图层摆料理台。
-- **分隔线是图 1 自己的 28 条格线**：`world/beltScene.ts` 把图 2（`isolated_belt_lines_only.png`）
-  的 28 条线用**四点单应**映射到 1080×1920 场景（对应点取两边玻璃带的左/右/上/下极值点），
-  运行时分隔线按「格线相位 + 皮带时钟」整体移动；物品的中点轨迹也用同一张表插值，
-  所以分隔线和物品都与带面严格贴合。玩法侧仍是 14 个槽位，分隔线是视觉网格（28 格）。
-- **换机型不做世界缩放**：底图与玩法层都在 1080×1920 设计空间里，`fitHeight` 下窄屏左右对称裁切；
-  `setViewport` 只更新标注避让用的可视半宽。
-- 正式场景只加载一张底图（`art/scene/bg_wall`，1080×1920），走 `resources.load` 而不是 `art_map.csv`：
-  它是场景图，不属于内容图。四张料理台的 PNG 仍保留作图 2 的拆层素材（当前不参与运行时绘制）。
-- 版式自查：`npx tsx tools/dev/preview-iso.ts [秒] [可视宽度]` 用真几何生成预览页 ——
-  底图是图 1 的 1:1 场景，上面叠火候环占位、端口与带上的物品。
-  成品图：`scene-iso-belt-preview.png` / `scene-iso-slots-preview.png`（带 28 条分隔线、端口、物品的玩法层）、
-  `scene-iso-scene-preview.png`（干净的场景图）、`scene-iso-multi-device.png`（16:9 / 19.5:9 / 21:9 / 极窄）。
-
+  当前页只做范围收敛（`resolvePantryIndex`），不会因为「这一页没有可用料」把玩家弹回别的页。
+- 几何与命中判断集中在 `world/layout.ts`，纯 TS，可用 `node --test` 验证
+  （`test/unit/pixel-layout.test.ts` 覆盖环上取样、台位与出餐票不重叠、槽位点击可逆、底部栏与弹窗不越界）。
+- **美术全部程序化生成，没有外部图片**：`pixel/` 下分三档 ——
+  - 纯 TS 绘制层（可跑 node）：`raster.ts`（光栅器）、`artBuilders.ts`（小料 / 甜品 / 机器 / 图标）、`sceneBuilders.ts`（背景 / CRT / 履带贴片）；
+  - 上传层（依赖 `cc`）：`canvas.ts` 把 RGBA 缓冲变成 `ImageAsset` → `Texture2D`（NEAREST、无 mipmap、CLAMP）→ `SpriteFrame`，按 key 缓存；
+  - 包装层：`sprites.ts` / `sceneArt.ts` 提供 `ingredientFrame(id)` 这类带缓存的取图函数，`ArtLibrary.artFrame` 一律转给它。
+  网格常量在 `px.ts`（`PX = 6`、逻辑画布 180×320），配色在 `palette.ts`。
+- **网格对齐**：版式数值多数写成「美术像素 × PX」，所以界面天然落在 6px 网格上，不会出现半像素高光条；
+  中文仍用 `Label` 但字号吸到网格，数字 / 倒计时用 `pixel/font.ts` 的 3×5 点阵字体。
+- `Workstations` 画机器贴图两帧（呼吸）、加工区底盘 + 分段火候环（内圈 16 格 / 外圈 24 格）、
+  圆心 `√` / `焦` / `!` 状态字、ready 脉冲外框与焦掉裂纹；料槽最多 4 格。
+  本关不用的台子整台压暗（`colorOf([110,118,140])`）而不是换图。
+- 版式自查：`npx tsx tools/dev/preview-pixel.ts` 在 node 内直接出 PNG（手写 zlib + crc32 编码），
+  不需要开引擎：`temp/pixel-preview/{sprites,background,screen}.png`。
+- `Hud` 用像素字显示收入与倒计时（≤8s 转红、≤18s 转琥珀），并画暂停按钮。
 - 文案统一通过 `presentation/i18n/ui.ts` 按 `ui.*` key 取值；音效由 `audio/Sfx` 按事件名播放，素材缺失时静默。
-- `Workstations` 在等距场景里只画玩法层：四台设备已经在底图里，PNG 素材（图 2 拆出的
-  双灶台 / 蒸笼 / 双案板备料台 / 炸炉）只在「本关不用」时叠一层半透明暗色。
-  每个工作区是一圈两段火候环（内圈 0→50 绿转橙、外圈 50→100 橙转红），圆心显示
-  `已加/共几味`、`√` 或「焦」；环心就是图 1 量出来的炉口 / 案板 / 油面中心。
-  原型模式仍回退到旧的面板画法。
-- `Hud` 显示收入、目标、容器提示与倒计时。
 
 ## 与原作框架的差异
 
