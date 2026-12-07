@@ -28,23 +28,8 @@ import {
 } from '../../assets/scripts/presentation/pixel/artBuilders';
 import type { IconName } from '../../assets/scripts/presentation/pixel/artBuilders';
 import { PX } from '../../assets/scripts/presentation/pixel/px';
-import {
-    AMBER,
-    AMBER_DIM,
-    BONE,
-    CYAN,
-    CYAN_DIM,
-    DIM,
-    GREEN,
-    INK,
-    LINE,
-    LINE_HI,
-    PINK,
-    RED,
-    STEEL_DARK,
-    WHITE,
-    mix,
-} from '../../assets/scripts/presentation/pixel/palette';
+import { AMBER, GREEN, INK, LINE_HI, PINK, RED, STEEL_DARK, WHITE, mix } from '../../assets/scripts/presentation/pixel/palette';
+import { EDGE, ROLE, SURFACE, TEXT_COLOR, tier } from '../../assets/scripts/presentation/pixel/theme';
 import {
     BELT,
     CARD,
@@ -141,6 +126,18 @@ function artY(y: number): number {
 /** 按中心点贴图。 */
 function blitCentered(dst: PixelCanvas, src: PixelCanvas, cx: number, cy: number): void {
     blit(dst, src, artX(cx) - Math.floor(src.w / 2), artY(cy) - Math.floor(src.h / 2));
+}
+
+/** 按中心点贴图，并整体乘一档颜色（模拟 Sprite.color 的 tint）。 */
+function blitTinted(dst: PixelCanvas, src: PixelCanvas, cx: number, cy: number, tint: readonly [number, number, number]): void {
+    const copy = new PixelCanvas(src.w, src.h);
+    copy.data.set(src.data);
+    for (let i = 0; i < copy.data.length; i += 4) {
+        copy.data[i] = Math.round((copy.data[i] * tint[0]) / 255);
+        copy.data[i + 1] = Math.round((copy.data[i + 1] * tint[1]) / 255);
+        copy.data[i + 2] = Math.round((copy.data[i + 2] * tint[2]) / 255);
+    }
+    blitCentered(dst, copy, cx, cy);
 }
 
 function rect(dst: PixelCanvas, x: number, y: number, w: number, h: number, c: readonly [number, number, number], a = 255): void {
@@ -281,7 +278,7 @@ function drawBeltRing(screen: PixelCanvas): void {
             artY(p.y - ny * track * 0.5),
             artX(p.x + nx * track * 0.5),
             artY(p.y + ny * track * 0.5),
-            mix(LINE, INK, 0.5),
+            mix(EDGE.quiet, INK, 0.15),
         );
     }
 
@@ -289,7 +286,7 @@ function drawBeltRing(screen: PixelCanvas): void {
     for (const phase of [0.125, 0.375, 0.625, 0.875]) {
         for (let i = -8; i <= 8; i++) {
             const p = beltPoint(phase + i * 0.0009);
-            rect(screen, artX(p.x) - 1, artY(p.y) - 1, 2, 2, AMBER, 70);
+            rect(screen, artX(p.x) - 1, artY(p.y) - 1, 2, 2, tier(ROLE.focus, 'structure'), 90);
         }
     }
 }
@@ -338,7 +335,7 @@ function ring(
         const x = artX(cx + Math.cos(angle) * radius);
         const y = artY(cy + Math.sin(angle) * radius);
         const on = lit && i < count;
-        dst.rect(x, y, 1, 1, on ? color : mix([30, 34, 54], INK, 0.2), on ? 255 : 235);
+        dst.rect(x, y, 1, 1, on ? color : mix(INK, EDGE.quiet, 0.35), on ? 255 : 235);
     }
 }
 
@@ -350,75 +347,83 @@ function drawTickets(screen: PixelCanvas): void {
     ];
     orders.forEach((order, i) => {
         const center = cardCenter(i, orders.length);
-        const accent = [CYAN, PINK, AMBER][i % 3];
-        designRect(screen, center.x, center.y, CARD.width, CARD.height, mix(INK, [20, 24, 44], 0.75), 240);
-        designFrame(screen, center.x, center.y, CARD.width, CARD.height, mix(accent, INK, 0.55));
-        // 顶部霓虹条
-        designRect(
-            screen,
-            center.x,
-            center.y + CARD.height / 2 - PX * 1.5,
-            CARD.width - PX * 2,
-            PX * 2,
-            accent,
-            220,
-        );
+        const left = center.x - CARD.width / 2;
+        const bottom = center.y - CARD.height / 2;
+        const urgent = order.ratio < 0.28;
+
+        // 投影 + 票面 + 亮顶边 / 暗底边（与 OrderCards.drawTicket 同源）
+        designRect(screen, center.x + PX, center.y - PX, CARD.width, CARD.height, INK, 170);
+        designRect(screen, center.x, center.y, CARD.width, CARD.height, SURFACE.card, 246);
+        designRect(screen, center.x, center.y + CARD.height / 2 - PX / 2, CARD.width - PX * 2, PX, EDGE.bright, 200);
+        designRect(screen, center.x, center.y - CARD.height / 2 + PX / 2, CARD.width - PX * 2, PX, tier([80, 90, 120], 'structure'));
+        designFrame(screen, center.x, center.y, CARD.width, CARD.height, urgent ? ROLE.danger : EDGE.normal);
+
         // 顾客 + 成品
-        blitCentered(screen, customerRaster(order.mood), center.x - CARD.width / 2 + PX * 5, center.y + PX * 8);
-        blitCentered(screen, dishRaster(order.dish), center.x + CARD.width / 2 - PX * 6, center.y + PX * 8);
+        blitCentered(screen, customerRaster(order.mood), left + PX * 6, center.y + PX * 8);
+        blitCentered(screen, dishRaster(order.dish), center.x + CARD.width / 2 - PX * 7, center.y + PX * 8);
+
+        // 菜名占位（画一条近白细条示意字号）
+        rect(screen, artX(left + PX * 14 + 20), artY(center.y + PX * 8) - 1, 22, 2, TEXT_COLOR.primary, 235);
+
         // 组合行
-        const startX = center.x - CARD.width / 2 + CARD_CHIP.left + CARD_CHIP.width / 2;
-        designRect(screen, startX, center.y - PX * 4, CARD_CHIP.width, CARD_CHIP.height, mix([58, 62, 84], INK, 0.2));
+        const startX = left + CARD_CHIP.left + CARD_CHIP.width / 2;
+        designRect(screen, startX, center.y - PX * 4, CARD_CHIP.width, CARD_CHIP.height, SURFACE.cardChip);
+        designFrame(screen, startX, center.y - PX * 4, CARD_CHIP.width, CARD_CHIP.height, EDGE.quiet);
         for (let s = 0; s < 3; s++) {
             const x = startX + (s + 1) * (CARD_CHIP.width + CARD_CHIP.gap);
             const ready = s < order.steps.length - 1;
-            designRect(screen, x, center.y - PX * 4, CARD_CHIP.width, CARD_CHIP.height, ready ? mix([36, 74, 54], INK, 0.15) : mix([36, 40, 60], INK, 0.1));
-            designFrame(screen, x, center.y - PX * 4, CARD_CHIP.width, CARD_CHIP.height, ready ? GREEN : LINE);
+            designRect(screen, x, center.y - PX * 4, CARD_CHIP.width, CARD_CHIP.height, ready ? mix(ROLE.readyDim, INK, 0.62) : SURFACE.cardChip);
+            designFrame(screen, x, center.y - PX * 4, CARD_CHIP.width, CARD_CHIP.height, ready ? ROLE.ready : EDGE.quiet);
         }
+
         // 耐心条
         const barW = CARD.width - PX * 6;
-        const barX = center.x - barW / 2;
-        const barY = center.y - CARD.height / 2 + PX * 5;
-        designRect(screen, center.x, barY + PX, barW, PX * 3, mix(INK, LINE, 0.25));
-        designRect(screen, barX + (barW * order.ratio) / 2, barY + PX, barW * order.ratio, PX, order.ratio > 0.5 ? GREEN : order.ratio > 0.25 ? AMBER : RED);
+        const barX = left + PX * 3;
+        const barY = bottom + PX * 3;
+        designRect(screen, barX + barW / 2, barY + PX, barW, PX * 2, mix(INK, EDGE.normal, 0.28));
+        designRect(screen, barX + (barW * order.ratio) / 2, barY + PX, barW * order.ratio, PX * 2, order.ratio > 0.5 ? ROLE.ready : order.ratio > 0.25 ? ROLE.warn : ROLE.danger);
     });
 }
 
 function drawPantry(screen: PixelCanvas): void {
-    // 页签
+    // 页签：未选中=结构层，选中=交互层 + 焦点色描边与底部指示条
     const tabs = ['底料 4', '小料 4', '果料 4', '浇头 4'];
     tabs.forEach((_, i) => {
         const c = tabCenter(i, tabs.length);
         const w = tabWidth(tabs.length);
-        designRect(screen, c.x, c.y, w, PANTRY.tabHeight, i === 0 ? mix(AMBER_DIM, INK, 0.2) : mix([30, 34, 56], INK, 0.1));
-        designFrame(screen, c.x, c.y, w, PANTRY.tabHeight, i === 0 ? AMBER : LINE);
+        const active = i === 0;
+        designRect(screen, c.x, c.y, w, PANTRY.tabHeight, active ? SURFACE.slot : SURFACE.structure);
+        designFrame(screen, c.x, c.y, w, PANTRY.tabHeight, active ? ROLE.focus : EDGE.quiet);
+        if (active) designRect(screen, c.x, c.y - PANTRY.tabHeight / 2 + PX, w - PX * 2, PX, ROLE.focus);
     });
-    // 容器
+    // 容器：中性槽 + 焦点色虚线提示
     for (let i = 0; i < 2; i++) {
         const c = containerCenter(i);
-        designRect(screen, c.x, c.y, PANTRY.containerWidth, PANTRY.height, mix([52, 46, 70], INK, 0.15));
-        designFrame(screen, c.x, c.y, PANTRY.containerWidth, PANTRY.height, mix([176, 156, 200], INK, 0.2));
+        designRect(screen, c.x, c.y, PANTRY.containerWidth, PANTRY.height, SURFACE.slot);
+        designFrame(screen, c.x, c.y, PANTRY.containerWidth, PANTRY.height, EDGE.normal);
         blitCentered(screen, containerRaster(i === 0 ? 'bowl' : 'plate'), c.x, c.y + PX * 3);
     }
-    // 小料
+    // 小料：交互面，可用/不可用只差底与描边一档
     const slots = ['ing_red_bean', 'ing_coconut_milk', 'ing_soy_milk', 'ing_almond_tea', 'ing_taro_ball', 'ing_sago', 'ing_grass_jelly', 'ing_lotus_seed'];
     const width = pantryButtonWidth(slots.length);
     slots.forEach((id, i) => {
         const c = pantryCenter(i, slots.length);
-        designRect(screen, c.x, c.y, width, PANTRY.height, mix([34, 40, 66], INK, 0.15));
-        designFrame(screen, c.x, c.y, width, PANTRY.height, mix(LINE, CYAN_DIM, 0.3));
+        const usable = i !== 5;
+        designRect(screen, c.x, c.y, width, PANTRY.height, usable ? SURFACE.slot : SURFACE.slotOff);
+        designFrame(screen, c.x, c.y, width, PANTRY.height, usable ? EDGE.normal : EDGE.quiet);
         blitCentered(screen, ingredientRaster(id), c.x, c.y + PX * 3.5);
     });
-    // 道具 + 垃圾桶
+    // 道具：结构层，只有图标带色
     for (let i = 0; i < 2; i++) {
         const c = powerUpCenter(i);
-        designRect(screen, c.x, c.y, 150, 72, mix([28, 34, 58], INK, 0.1));
-        designFrame(screen, c.x, c.y, 150, 72, i === 0 ? mix(AMBER, INK, 0.45) : mix(CYAN, INK, 0.45));
+        designRect(screen, c.x, c.y, 150, 72, SURFACE.structure);
+        designFrame(screen, c.x, c.y, 150, 72, EDGE.quiet);
         blitCentered(screen, iconRaster(i === 0 ? 'clock' : 'bolt'), c.x - PX * 8, c.y);
     }
-    designRect(screen, 392, -868, 104, 104, mix([26, 34, 46], INK, 0.1));
-    designFrame(screen, 392, -868, 104, 104, mix(GREEN, INK, 0.45));
-    blitCentered(screen, iconRaster('trash'), 392, -868);
+    // 垃圾桶：结构层
+    designRect(screen, 392, -868, 104, 104, SURFACE.structure);
+    designFrame(screen, 392, -868, 104, 104, EDGE.quiet);
+    blitTinted(screen, iconRaster('trash'), 392, -868, tier([168, 178, 200], 'structure'));
 }
 
 /** 整屏模拟：把各层按真实设计坐标叠一遍，用来检查版式有没有打架。 */
@@ -426,10 +431,17 @@ function mockScreen(): PixelCanvas {
     const screen = new PixelCanvas(180, 320);
     blit(screen, backgroundRaster(), 0, 0);
     // 招牌带文字位置（用色块示意）
-    rect(screen, 62, SCENE.signY + 9, 56, 8, mix(PINK, INK, 0.55), 210);
-    // HUD
-    rect(screen, 12, 3, 30, 6, mix(CYAN, INK, 0.35));
-    rect(screen, 140, 3, 26, 6, mix(AMBER, INK, 0.35));
+    rect(screen, 62, SCENE.signY + 9, 56, 8, tier(mix(PINK, INK, 0.55), 'ambient'), 210);
+    // HUD：左「金币 + 金额」、中「目标」、右「时钟 + 倒计时」，中间两条 1px 分区线
+    rect(screen, 0, 0, 180, 13, SURFACE.hud, 250);
+    for (const zoneX of [-214, 208]) rect(screen, artX(zoneX), 3, 1, 7, EDGE.quiet, 130);
+    rect(screen, 0, 12, 180, 1, EDGE.normal, 200);
+    // 金币 + 金额（左）、目标（中）、时钟 + 倒计时（右）
+    blitCentered(screen, iconRaster('coin'), -488, 921);
+    rect(screen, artX(-452), 4, 24, 5, ROLE.value, 235);
+    rect(screen, artX(-176), 4, 56, 5, TEXT_COLOR.secondary, 170);
+    blitCentered(screen, iconRaster('clock'), 226, 921);
+    rect(screen, artX(286), 4, 24, 5, TEXT_COLOR.secondary, 215);
     drawBeltRing(screen);
     drawStations(screen);
     // 带上的货
@@ -443,7 +455,7 @@ function mockScreen(): PixelCanvas {
     const r = 78 / PX / 2;
     for (let i = 0; i < 28; i++) {
         const angle = (i / 28) * Math.PI * 2;
-        rect(screen, artX(Math.cos(angle) * r * 2 * 0.5) - 1, Math.round(160 + Math.sin(angle) * r) , 1, 1, AMBER, 220);
+        rect(screen, artX(Math.cos(angle) * r * 2 * 0.5) - 1, Math.round(160 + Math.sin(angle) * r), 1, 1, tier(EDGE.normal, 'structure'), 140);
     }
     return screen;
 }
@@ -466,9 +478,7 @@ console.log(`已输出：`);
 console.log(`  ${wallPath}`);
 console.log(`  ${bgPath}`);
 console.log(`  ${screenPath}`);
-void DIM;
 void WHITE;
-void BONE;
 void mix;
 void SPRITE_SIZE;
 void cardCenter;

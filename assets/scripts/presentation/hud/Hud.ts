@@ -4,7 +4,8 @@ import { ui } from '../i18n/ui';
 import { HUD, PAUSE_BUTTON } from '../world/layout';
 import { createUiNode, fitLabel, showSprite, spriteAt } from '../world/widgets';
 import { PX, sn } from '../pixel/px';
-import { AMBER, BONE, CYAN, INK, RED, mix } from '../pixel/palette';
+import { INK } from '../pixel/palette';
+import { EDGE, ROLE, SURFACE, TEXT_COLOR, TEXT_SIZE } from '../pixel/theme';
 import { PixelText, colorOf } from '../pixel/font';
 import { SPRITE_SIZE, iconFrame } from '../pixel/sprites';
 
@@ -45,10 +46,12 @@ export class Hud extends Component {
 
     override start(): void {
         this.locateSceneLabels();
-        this.money = new PixelText(this.node, 'MoneyPixel', 'left', 2, CYAN);
+        this.money = new PixelText(this.node, 'MoneyPixel', 'left', 2, ROLE.value);
         this.money.setPosition(sn(HUD.moneyX), sn(HUD.y));
-        this.time = new PixelText(this.node, 'TimePixel', 'right', 2, BONE);
+        this.time = new PixelText(this.node, 'TimePixel', 'right', 2, TEXT_COLOR.secondary);
         this.time.setPosition(sn(HUD.timeX), sn(HUD.y));
+
+        this.drawZones();
 
         const host = createUiNode(this.node, 'HudIcons');
         this.coin = spriteAt(host, this.iconSprites, 0, 'CoinIcon');
@@ -73,33 +76,45 @@ export class Hud extends Component {
         this.drawPause();
     }
 
-    /** 场景里的四只 Label 重新排到像素网格上：关掉两只，留两只做中文小字。 */
+    /**
+     * 场景里的四只 Label 重新排。
+     *
+     * 状态条只留三块内容：左边「金币 + 金额」、中间「关卡 + 目标」、右边「时钟 + 倒计时」。
+     * 关卡名已经拼在目标那句里，所以金额那只 Label 关掉，避免同一行摆四段文字互相挤。
+     */
     private locateSceneLabels(): void {
         if (this.located) return;
         this.located = true;
         if (this.cupLabel) this.cupLabel.node.active = false;
         if (this.timeLabel) this.timeLabel.node.active = false;
+        if (this.moneyLabel) this.moneyLabel.node.active = false;
 
-        if (this.moneyLabel) {
-            this.moneyLabel.string = '';
-            this.moneyLabel.node.setPosition(sn(-300), sn(900), 0);
-            this.moneyLabel.horizontalAlign = Label.HorizontalAlign.CENTER;
-            fitLabel(this.moneyLabel, 420, 18);
-            this.moneyLabel.color = colorOf(AMBER);
-        }
         if (this.targetLabel) {
-            this.targetLabel.node.setPosition(sn(200), sn(900), 0);
+            this.targetLabel.node.setPosition(0, sn(HUD.y), 0);
             this.targetLabel.horizontalAlign = Label.HorizontalAlign.CENTER;
-            fitLabel(this.targetLabel, 380, 18);
-            this.targetLabel.color = colorOf(BONE);
+            fitLabel(this.targetLabel, 400, TEXT_SIZE.body);
+            this.targetLabel.color = colorOf(TEXT_COLOR.secondary);
         }
+    }
+
+    /** 状态条的三段分区：两条 1px 竖线 + 一条压暗的下沿，把「数值 / 目标 / 时间」分开。 */
+    private drawZones(): void {
+        const g = createUiNode(this.node, 'HudZoneGraphics').addComponent(Graphics);
+        for (const x of [-214, 208]) {
+            g.fillColor = colorOf(EDGE.quiet, 130);
+            g.rect(sn(x), sn(HUD.y - 26), PX, sn(52));
+            g.fill();
+        }
+        g.fillColor = colorOf(INK, 120);
+        g.rect(sn(-540), sn(HUD.y - 39), sn(1080), PX);
+        g.fill();
     }
 
     override update(deltaSeconds: number): void {
         if (this.flashTimer <= 0) return;
         this.flashTimer -= deltaSeconds;
         if (!this.money) return;
-        this.money.color = this.flashTimer > 0 ? RED : CYAN;
+        this.money.color = this.flashTimer > 0 ? ROLE.danger : ROLE.value;
     }
 
     setMoney(amount: number): void {
@@ -109,6 +124,7 @@ export class Hud extends Component {
     setTarget(amount: number, levelName?: string): void {
         if (this.moneyLabel) this.moneyLabel.string = levelName ?? '';
         if (this.targetLabel) {
+            this.targetLabel.node.active = true;
             this.targetLabel.string = levelName ? ui('ui.hud.target', { name: levelName, amount }) : ui('ui.hud.target_only', { amount });
         }
     }
@@ -121,23 +137,23 @@ export class Hud extends Component {
         const text = formatSeconds(seconds);
         // 倒计时越长越暖，快没了变红 —— 比纯数字更有压力感。
         this.time?.set(text);
-        if (this.time) this.time.color = seconds <= 8 ? RED : seconds <= 18 ? AMBER : BONE;
+        if (this.time) this.time.color = seconds <= 8 ? ROLE.danger : seconds <= 18 ? ROLE.warn : TEXT_COLOR.secondary;
     }
 
     flashMoney(): void {
         this.flashTimer = FLASH_SECONDS;
-        if (this.money) this.money.color = RED;
+        if (this.money) this.money.color = ROLE.danger;
     }
 
     /** 暂停按钮：像素小方框 + 两根竖条。 */
     private drawPause(): void {
         const g = createUiNode(this.node, 'PauseGraphics').addComponent(Graphics);
         const { x, y, width, height } = PAUSE_BUTTON;
-        g.fillColor = colorOf(mix([28, 34, 58], INK, 0.2));
+        g.fillColor = colorOf(SURFACE.structure);
         g.rect(sn(x - width / 2), sn(y - height / 2), sn(width), sn(height));
         g.fill();
         g.lineWidth = PX;
-        g.strokeColor = colorOf(CYAN);
+        g.strokeColor = colorOf(EDGE.quiet);
         g.rect(sn(x - width / 2), sn(y - height / 2), sn(width), sn(height));
         g.stroke();
 
@@ -155,6 +171,6 @@ export class Hud extends Component {
     /** 供世界层做「暂停按钮按下」的视觉反馈。 */
     setPaused(paused: boolean): void {
         if (!this.pauseSprite) return;
-        this.pauseSprite.color = paused ? colorOf([255, 220, 140]) : Color.WHITE;
+        this.pauseSprite.color = paused ? colorOf(ROLE.warn) : Color.WHITE;
     }
 }

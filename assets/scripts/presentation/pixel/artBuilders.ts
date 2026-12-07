@@ -5,9 +5,7 @@ import {
     BONE,
     CYAN,
     CYAN_DIM,
-    DIM,
     GLASS_DIM,
-    GREEN,
     GREY,
     INK,
     LIME,
@@ -345,8 +343,12 @@ export function containerRaster(kind: 'bowl' | 'plate'): PixelCanvas {
 
 /** 机台底座：金属柜 + 台面 + 霓虹灯条。四个台共用，只换上面的设备。 */
 function drawMachineBase(canvas: PixelCanvas, neon: NeonName, lit: boolean): void {
-    const neonColor = lit ? ({ pink: PINK, cyan: CYAN, amber: AMBER, lime: LIME, violet: VIOLET } as const)[neon] : DIM;
-    const neonDim = ({ pink: PINK_DIM, cyan: CYAN_DIM, amber: AMBER_DIM, lime: LIME_DIM, violet: VIOLET_DIM } as const)[neon];
+    const raw = ({ pink: PINK, cyan: CYAN, amber: AMBER, lime: LIME, violet: VIOLET } as const)[neon];
+    const rawDim = ({ pink: PINK_DIM, cyan: CYAN_DIM, amber: AMBER_DIM, lime: LIME_DIM, violet: VIOLET_DIM } as const)[neon];
+    // 机身主体统一钢色，识别色只留一条 1px 灯条，并且和钢灰混一档，
+    // 免得四台机器变成四个高饱和色块，在暗色界面里比玩法还亮。
+    const neonColor = lit ? mix(raw, STEEL, 0.3) : mix(rawDim, STEEL, 0.35);
+    const neonDim = mix(rawDim, STEEL_DARK, 0.45);
     // 地面投影
     canvas.ellipse(16, 24, 14, 2, [0, 0, 0], 120);
     // 柜体
@@ -407,7 +409,7 @@ function drawFryer(canvas: PixelCanvas, lit: boolean, frame: number): void {
     canvas.vline(26, 1, 5, STEEL_HI);
     canvas.hline(23, 26, 1, STEEL_HI);
     // 霓虹油温灯
-    canvas.rect(6, 2, 3, 1, lit ? PINK : PINK_DIM);
+    canvas.rect(6, 2, 3, 1, lit ? VIOLET : VIOLET_DIM);
 }
 
 function drawBoiler(canvas: PixelCanvas, lit: boolean, frame: number): void {
@@ -486,11 +488,12 @@ export function iconRaster(name: IconName): PixelCanvas {
                 narrow(3, 6, 2, 2, AMBER);
                 break;
             case 'trash':
-                c.hline(1, 7, 2, GREEN);
-                c.rect(2, 3, 5, 6, GREEN, 220);
+                // 中性白：桶身颜色由调用方 tint（平时中性、拖东西到上面时变红）
+                c.hline(1, 7, 2, BONE);
+                c.rect(2, 3, 5, 6, BONE, 230);
                 c.vline(3, 4, 7, INK, 160);
                 c.vline(5, 4, 7, INK, 160);
-                c.rect(3, 1, 3, 1, GREEN);
+                c.rect(3, 1, 3, 1, BONE);
                 break;
             case 'pause':
                 c.rect(2, 0, 2, 8, CYAN);

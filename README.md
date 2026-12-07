@@ -137,7 +137,8 @@ $c = '"D:\ai project\Engines\CocosCreator\3.8.8\CocosCreator.exe" --project "D:\
 | 文件 | 作用 |
 | --- | --- |
 | `presentation/pixel/px.ts` | 网格常量：`PX = 6`（1 美术像素 = 6 设计像素），逻辑画布 180×320 |
-| `presentation/pixel/palette.ts` | 配色：深底 + 霓虹（粉 / 青 / 琥珀 / 柠檬 / 紫）+ 瓷器 / 木 / 钢，另带 `mix/shade` |
+| `presentation/pixel/palette.ts` | 色板：深底 + 霓虹（粉 / 青 / 琥珀 / 柠檬 / 紫）+ 瓷器 / 木 / 钢，另带 `mix/shade` |
+| `presentation/pixel/theme.ts` | **视觉层级规范**：五级景深、面板亮度阶梯、描边四档、语义色、字号与字色 |
 | `presentation/pixel/raster.ts` | 纯 TS 光栅器（**不 import `cc`**）：矩形、线、像素圆 / 环 / 椭圆、4×4 Bayer 抖动、1px 描边、扫描线 |
 | `presentation/pixel/artBuilders.ts` | 纯 TS 素材构造：23 味小料、16 道甜品、两种容器、四台机器、11 个图标、顾客表情、霓虹条 |
 | `presentation/pixel/sceneBuilders.ts` | 纯 TS 场景图：后墙 / 雨夜窗 / 酒架 / 吊灯 / 招牌带 / 地砖 / 木吧台 / HUD 条 / CRT 覆盖层 |
@@ -151,6 +152,23 @@ $c = '"D:\ai project\Engines\CocosCreator\3.8.8\CocosCreator.exe" --project "D:\
 ```bash
 npx tsx tools/dev/preview-pixel.ts    # 输出 temp/pixel-preview/{sprites,background,screen}.png
 ```
+
+## UI 视觉层级
+
+界面按「离玩家的远近」分五层，每层有自己的亮度、描边与透明度档；颜色从「按模块分配」改成「按语义分配」，
+一个颜色只干一件事。完整规范（含诊断、亮度表、代码地图、评审清单）见
+**[`docs/ui-visual-hierarchy.md`](docs/ui-visual-hierarchy.md)**，唯一实现来源是 `presentation/pixel/theme.ts`。
+
+| 层 | 装什么 | 压暗 |
+| --- | --- | --- |
+| L0 环境 | 后墙、窗外城市、酒架、吊灯、吧台立面、地砖 | 混夜色 52% 后再压 32% |
+| L1 结构 | 传送带、机器机身、槽底盘、分格线 | 38% / 14% |
+| L2 交互 | 小料槽、容器槽、页签、道具、垃圾桶 | 16% / 4% |
+| L3 信息 | 出餐票、HUD、台名铭牌 | 基本原色，靠描边抬起 |
+| L4 模态 | 结算、暂停、确认弹窗 | 原色 + 最亮描边 + 遮罩 |
+
+强调色只有五种，各有唯一职责：**青 = 焦点 / 柠 = 完成 / 琥珀 = 关注 / 红 = 危险 / 金 = 收益**；
+洋红被划为纯装饰，只准出现在招牌与背景灯管上。`test/unit/pixel-theme.test.ts` 用 19 条数值用例锁住这套阶梯。
 
 ## 美术（旧版资源通道仍保留）
 
@@ -168,7 +186,8 @@ npx tsx tools/dev/preview-pixel.ts    # 输出 temp/pixel-preview/{sprites,backg
 - [x] 底部台面：两只容器 + 分类页签（底料 / 小料 / 果料 / 浇头）
 - [x] 订单、耐心、超时、复活、道具（加时 / 加速）、倍率转盘
 - [x] 像素表现层全部重写：霓虹招牌 / 雨夜窗 / 分段火候环 / 电子出餐票 / 3×5 点阵 HUD / CRT 扫描线
-- [x] **128 条单测**（含 25 条像素布局与素材不变量）+ 数据校验 + 数值模拟
+- [x] UI 视觉层级与配色规范落地：五级景深、亮度阶梯、五种语义强调色、文字字号阶梯
+- [x] **147 条单测**（含 25 条像素布局、19 条视觉层级 token 不变量）+ 数据校验 + 数值模拟
 - [x] 编辑器内验证：Cocos 3.8.8 打开工程，MCP 连接 50 工具可用，`MainFormal` 场景可打开、脚本已注册、控制台无报错
 - [ ] 火灾（`FireModel` 未注入）—— 单份甜品「过火 / 焦掉」已由火候条承担
 - [ ] 垃圾桶三档付费（`GarbageBin` 已实现，未接入界面）

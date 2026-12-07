@@ -10,7 +10,8 @@ import {
     type Workstation,
 } from '../../domain/station/workstation';
 import { PX, sn } from '../pixel/px';
-import { AMBER, AMBER_DIM, BONE, DIM, GREEN, INK, LINE, RED, RED_DIM, WHITE, mix, shade } from '../pixel/palette';
+import { AMBER, GREEN, INK, RED, RED_DIM, WHITE, mix, shade } from '../pixel/palette';
+import { EDGE, ROLE, SURFACE, TEXT_COLOR, tier } from '../pixel/theme';
 import { colorOf } from '../pixel/font';
 import { SPRITE_SIZE, containerFrame, dishFrame, ingredientFrame, stationFrame } from '../pixel/sprites';
 import {
@@ -66,7 +67,7 @@ function drawGaugeRing(
         const x = sn(cx + Math.cos(angle) * radius);
         const y = sn(cy + Math.sin(angle) * radius);
         const on = i < lit;
-        g.fillColor = on ? (i === lit - 1 ? to : from) : new Color(30, 34, 54, 255);
+        g.fillColor = on ? (i === lit - 1 ? to : from) : colorOf(mix(INK, EDGE.quiet, 0.35));
         g.rect(x - PX / 2, y - PX / 2, PX, PX);
     }
     g.fill();
@@ -114,7 +115,7 @@ export class Workstations extends Component {
             const { x, y } = placement.center;
 
             // 台脚投影：一块压暗的菱形（像素画靠这个把机器「按」在地面上）
-            g.fillColor = new Color(0, 0, 0, 120);
+            g.fillColor = new Color(0, 0, 0, 90);
             g.ellipse(x, y - STATION.h / 2 + PX, STATION.w / 2 - PX * 2, PX * 2);
             g.fill();
 
@@ -123,7 +124,7 @@ export class Workstations extends Component {
             const shown = showSprite(machine, stationFrame(placement.role, active, frame), size.w, size.h, x, y);
             if (machine && !shown) machine.node.active = false;
             // 本关用不到的台整体压暗，但依然看得见形状
-            machine.color = active ? Color.WHITE : colorOf([110, 118, 140]);
+            machine.color = active ? Color.WHITE : colorOf(tier([110, 118, 140], 'ambient'));
 
             const capacity = STATION_SLOT_CAPACITY[placement.role];
             for (let index = 0; index < capacity; index++) {
@@ -164,18 +165,18 @@ export class Workstations extends Component {
         const lap1 = PX * STATION_SLOT.lap1.r;
         const lap2 = PX * STATION_SLOT.lap2.r;
 
-        // 底盘：一小块比台面暗的圆盘，让环有落点
-        g.fillColor = colorOf(mix(LINE, INK, 0.55));
+        // 底盘：结构层的小圆盘，让火候环有落点
+        g.fillColor = colorOf(mix(SURFACE.structure, INK, 0.3));
         g.ellipse(x, y, lap1, lap1);
         g.fill();
         g.lineWidth = PX;
-        g.strokeColor = colorOf(mix(LINE, INK, 0.2));
+        g.strokeColor = colorOf(EDGE.quiet);
         g.ellipse(x, y, lap1, lap1);
         g.stroke();
 
         if (!slot) {
-            drawDottedRing(g, x, y, lap1, colorOf(active ? [86, 94, 122] : [50, 54, 72]));
-            this.setText(this.coreLabels, labelIndex, '', 18, colorOf(BONE), x, y);
+            drawDottedRing(g, x, y, lap1, colorOf(active ? mix(EDGE.normal, INK, 0.15) : EDGE.quiet));
+            this.setText(this.coreLabels, labelIndex, '', 18, colorOf(TEXT_COLOR.secondary), x, y);
             return;
         }
 
@@ -218,16 +219,16 @@ export class Workstations extends Component {
         const placed = slot.build.placedIngredientIds.length;
         const overheat = !ready && !burnt && !slot.build.isComplete && slot.heat >= COOK_READY;
         const core = ready ? '√' : burnt ? '焦' : overheat ? '!' : `${placed}/${total}`;
-        const coreColor = ready ? colorOf(AMBER) : burnt ? colorOf(RED) : overheat ? colorOf(RED) : colorOf(BONE);
+        const coreColor = ready ? colorOf(ROLE.ready) : burnt ? colorOf(ROLE.danger) : overheat ? colorOf(ROLE.warn) : colorOf(TEXT_COLOR.secondary);
         // 文字压在甜品上方一点点，避免糊成一团
         this.setText(this.coreLabels, labelIndex, core, ready || burnt ? 24 : 18, coreColor, x, y - PX * 3);
-        if (!active) this.coreLabels[labelIndex].color = colorOf(DIM);
+        if (!active) this.coreLabels[labelIndex].color = colorOf(TEXT_COLOR.muted);
 
         // 做好了给一圈脉冲外框，提示「点我领走」
         if (ready) {
             const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6);
             g.lineWidth = PX;
-            g.strokeColor = colorOf(AMBER, 120 + Math.round(pulse * 120));
+            g.strokeColor = colorOf(ROLE.ready, 110 + Math.round(pulse * 130));
             g.ellipse(x, y, lap2 + PX * 2, lap2 + PX * 2);
             g.stroke();
         }
@@ -238,11 +239,11 @@ export class Workstations extends Component {
             labelIndex,
             this.dishShortName(slot.dishId),
             18,
-            ready ? colorOf(AMBER) : burnt ? colorOf(RED) : colorOf(BONE),
+            ready ? colorOf(ROLE.ready) : burnt ? colorOf(ROLE.danger) : colorOf(TEXT_COLOR.secondary),
             x,
             nameY,
         );
-        if (!active) this.nameLabels[labelIndex].color = colorOf(DIM);
+        if (!active) this.nameLabels[labelIndex].color = colorOf(TEXT_COLOR.muted);
         if (burnt) {
             // 焦掉的甜品上盖一道裂纹
             g.lineWidth = PX;
@@ -274,11 +275,11 @@ export class Workstations extends Component {
                 continue;
             }
             const c = stationStockCenter(role, i, ids.length);
-            g.fillColor = colorOf(active ? mix(LINE, INK, 0.25) : mix(INK, LINE, 0.2));
+            g.fillColor = colorOf(active ? mix(SURFACE.structure, INK, 0.25) : mix(INK, SURFACE.structure, 0.45));
             g.rect(c.x - STATION_STOCK.chip / 2, c.y - STATION_STOCK.chip / 2, STATION_STOCK.chip, STATION_STOCK.chip);
             g.fill();
             g.lineWidth = PX;
-            g.strokeColor = colorOf(active ? AMBER_DIM : DIM);
+            g.strokeColor = colorOf(active ? EDGE.quiet : mix(EDGE.quiet, INK, 0.4));
             g.rect(c.x - STATION_STOCK.chip / 2, c.y - STATION_STOCK.chip / 2, STATION_STOCK.chip, STATION_STOCK.chip);
             g.stroke();
 
@@ -291,7 +292,7 @@ export class Workstations extends Component {
                 c.x,
                 c.y + PX,
             );
-            sprite.color = active ? Color.WHITE : colorOf([110, 118, 140]);
+            sprite.color = active ? Color.WHITE : colorOf(tier([110, 118, 140], 'ambient'));
         }
     }
 
@@ -303,7 +304,7 @@ export class Workstations extends Component {
         label.string = active ? name : `${name}·${ui('ui.station.idle')}`;
         label.fontSize = 18;
         label.lineHeight = 22;
-        label.color = colorOf(active ? BONE : DIM);
+        label.color = colorOf(active ? TEXT_COLOR.secondary : TEXT_COLOR.muted);
         fitLabel(label, 150, 18);
         label.node.setPosition(point.x, point.y, 0);
         label.node.active = true;

@@ -50,6 +50,7 @@ export const DIM: RGB = [92, 98, 126];
 export const INK: RGB = [8, 9, 16];
 
 /** 语义色。 */
+export const GOLD: RGB = [255, 209, 102];
 export const RED: RGB = [255, 77, 94];
 export const RED_DIM: RGB = [128, 28, 44];
 export const GREEN: RGB = [86, 226, 138];
@@ -83,9 +84,14 @@ export const NEON_DIM: Readonly<Record<'pink' | 'cyan' | 'amber' | 'lime' | 'vio
 
 export type NeonName = keyof typeof NEON;
 
-/** 四个工作站各自的霓虹标识色：炸炉洋红、蒸笼青、灶台琥珀、备料台青柠。 */
+/**
+ * 四个工作站各自的标识色：炸炉紫、蒸笼青、灶台琥珀、备料台青柠。
+ *
+ * 注意洋红（pink）被划归「纯装饰」，只出现在招牌与背景灯管上；
+ * 玩法区里四台机器的识别色只用下面这四档，避免和「焦点 / 完成 / 危险」三色撞车。
+ */
 export const STATION_NEON: Readonly<Record<string, NeonName>> = {
-    fryer: 'pink',
+    fryer: 'violet',
     boiler: 'cyan',
     stove: 'amber',
     prepare: 'lime',

@@ -58,19 +58,16 @@ import { resolvePantryIndex } from './pantryPages';
 import { PX, sn } from '../pixel/px';
 import {
     AMBER,
-    AMBER_DIM,
     BONE,
     CYAN,
     GREEN,
     INK,
-    LINE_HI,
-    PINK,
     RED,
-    STEEL,
     STEEL_DARK,
     WHITE,
     mix,
 } from '../pixel/palette';
+import { EDGE, ROLE, SURFACE, TEXT_COLOR, TEXT_SIZE, tier } from '../pixel/theme';
 import { PixelText, colorOf } from '../pixel/font';
 import { SPRITE_SIZE, containerFrame, dishFrame, iconFrame, ingredientFrame } from '../pixel/sprites';
 import { backgroundFrame, crtOverlayFrame } from '../pixel/sceneArt';
@@ -248,13 +245,14 @@ export class WorldView extends Component {
         const transform = node.getComponent(UITransform);
         if (transform) transform.setContentSize(1080, 1920);
 
-        // 招牌文字（背景图里只有霓虹框，名字用 Label 叠上去更像灯管）
-        this.shopLabel = createLabel(this.node, 'ShopName', 0, 792, 30);
-        this.shopLabel.color = colorOf(mix(PINK, WHITE, 0.55));
+        // 招牌文字（背景图里只有霓虹框，名字用 Label 叠上去更像灯管）。
+        // 层级：这是品牌装饰，字号与亮度都必须低于出餐票上的菜名，否则就成了「最响的是店名」。
+        this.shopLabel = createLabel(this.node, 'ShopName', 0, 796, TEXT_SIZE.title);
+        this.shopLabel.color = colorOf(mix(ROLE.decorDim, TEXT_COLOR.primary, 0.35));
         this.shopLabel.string = ui('ui.shop.name');
-        const shopSub = new PixelText(this.node, 'ShopSub', 'center', 1, mix(CYAN, WHITE, 0.3));
+        const shopSub = new PixelText(this.node, 'ShopSub', 'center', 1, mix(ROLE.decorDim, TEXT_COLOR.tertiary, 0.6));
         shopSub.set('NIGHT DESSERT BAR');
-        shopSub.setPosition(sn(0), sn(760));
+        shopSub.setPosition(sn(0), sn(762));
     }
 
     /** CRT 覆盖层：扫描线 + 噪点，压在世界上、HUD 下。 */
@@ -272,16 +270,16 @@ export class WorldView extends Component {
         const output = PORT_POINTS.output;
         const inputLabel = createLabel(this.beltLabelHost ?? this.node, 'PortInput', input.x, input.y - 62, 18);
         const outputLabel = createLabel(this.beltLabelHost ?? this.node, 'PortOutput', output.x, output.y + 62, 18);
-        inputLabel.color = colorOf(mix(GREEN, WHITE, 0.4));
-        outputLabel.color = colorOf(mix(AMBER, WHITE, 0.3));
+        inputLabel.color = colorOf(mix(ROLE.focus, TEXT_COLOR.primary, 0.25));
+        outputLabel.color = colorOf(mix(ROLE.ready, TEXT_COLOR.primary, 0.2));
         this.portLabels = [inputLabel, outputLabel];
 
         // 中央徽标：洞里的一块霓虹告示
-        const emblemOpen = new PixelText(this.node, 'EmblemOpen', 'center', 2, mix(AMBER, WHITE, 0.35));
+        const emblemOpen = new PixelText(this.node, 'EmblemOpen', 'center', 2, mix(EDGE.bright, TEXT_COLOR.primary, 0.2));
         emblemOpen.set('OPEN');
         emblemOpen.setPosition(0, sn(6));
         this.emblemHint = createLabel(this.node, 'EmblemHint', 0, sn(-24), 12);
-        this.emblemHint.color = colorOf(mix(CYAN, WHITE, 0.2));
+        this.emblemHint.color = colorOf(TEXT_COLOR.tertiary);
         this.emblemHint.string = ui('ui.shop.open');
     }
 
@@ -293,7 +291,7 @@ export class WorldView extends Component {
         if (transform) transform.setContentSize(SPRITE_SIZE.icon.w * PX * 2, SPRITE_SIZE.icon.h * PX * 2);
         this.binSprite.node.setPosition(sn(BIN.x), sn(BIN.y), 0);
         this.binLabel = createLabel(host, 'BinLabel', BIN.x, BIN.y - 46, 12);
-        this.binLabel.color = colorOf(mix(GREEN, WHITE, 0.2));
+        this.binLabel.color = colorOf(TEXT_COLOR.tertiary);
         this.binLabel.string = ui('ui.world.bin');
     }
 
@@ -303,7 +301,7 @@ export class WorldView extends Component {
         fitLabel(this.hintLabel, 980, 18);
 
         this.toastLabel = createLabel(this.node, 'ToastLabel', 0, 414, 18);
-        this.toastLabel.color = colorOf(AMBER);
+        this.toastLabel.color = colorOf(ROLE.warn);
         this.toastLabel.node.active = false;
         fitLabel(this.toastLabel, 900, 18);
 
@@ -775,7 +773,7 @@ export class WorldView extends Component {
         const inner = half - track / 2;
 
         // 四条履带段（角上重叠没关系，同色）
-        g.fillColor = colorOf(mix(STEEL_DARK, INK, 0.35));
+        g.fillColor = colorOf(mix(STEEL_DARK, INK, 0.45));
         g.rect(sn(cx - outer), sn(cy + inner), sn(outer * 2), sn(track));
         g.rect(sn(cx - outer), sn(cy - outer), sn(outer * 2), sn(track));
         g.rect(sn(cx - outer), sn(cy - inner), sn(track), sn(inner * 2));
@@ -784,10 +782,10 @@ export class WorldView extends Component {
 
         // 内外沿：外侧高光 + 内侧阴影，让环有厚度
         g.lineWidth = PX;
-        g.strokeColor = colorOf(mix(LINE_HI, INK, 0.25));
+        g.strokeColor = colorOf(mix(EDGE.normal, INK, 0.25));
         g.rect(sn(cx - outer), sn(cy - outer), sn(outer * 2), sn(outer * 2));
         g.stroke();
-        g.strokeColor = colorOf(mix(STEEL, INK, 0.45));
+        g.strokeColor = colorOf(mix(INK, EDGE.quiet, 0.35));
         g.rect(sn(cx - inner), sn(cy - inner), sn(inner * 2), sn(inner * 2));
         g.stroke();
 
@@ -797,10 +795,10 @@ export class WorldView extends Component {
         // 存取区：本关启用的台，各自在带上有一段「收料窗口」，铺一层琥珀色
         this.drawStationZones(g, session);
 
-        // 分格线：跟着带子时钟走，能看清每格在动
+        // 分格线：跟着带子时钟走，能看清每格在动（L1 结构层，不能亮过带上的物品）
         const offset = session.belt.phaseOf(0);
         g.lineWidth = PX;
-        g.strokeColor = colorOf(mix(STEEL, INK, 0.55), 210);
+        g.strokeColor = colorOf(mix(EDGE.quiet, INK, 0.15), 150);
         for (let i = 0; i < TREAD_LINES; i++) {
             const phase = i / TREAD_LINES + offset;
             const p = beltPoint(phase);
@@ -812,8 +810,8 @@ export class WorldView extends Component {
         }
         g.stroke();
 
-        // 方向箭头：每 1/14 圈一个，鼠标不用动也能看出往哪边转
-        g.fillColor = colorOf(mix(CYAN, INK, 0.35), 190);
+        // 方向箭头：每 1/14 圈一个，够看出转向就行
+        g.fillColor = colorOf(mix(EDGE.normal, INK, 0.35), 150);
         for (let i = 0; i < 14; i++) {
             const phase = i / 14 + offset + 0.5 / 14;
             const p = beltPoint(phase);
@@ -828,9 +826,9 @@ export class WorldView extends Component {
         }
         g.fill();
 
-        // 端口：投料口青、出餐口琥珀，各一块带缺口的踏板
-        this.drawPort(g, PORT_POINTS.input, GREEN);
-        this.drawPort(g, PORT_POINTS.output, AMBER);
+        // 端口：结构底板，只有缺口箭头带语义色（投料=焦点青，出餐=完成柠）
+        this.drawPort(g, PORT_POINTS.input, ROLE.focus);
+        this.drawPort(g, PORT_POINTS.output, ROLE.ready);
         this.drawEmblem(g);
 
         this.drawItems(session);
@@ -839,21 +837,21 @@ export class WorldView extends Component {
     private drawPort(g: Graphics, p: { x: number; y: number }, tint: readonly [number, number, number]): void {
         const w = PX * 8;
         const h = PX * 4;
-        g.fillColor = colorOf(mix(tint, INK, 0.55));
+        g.fillColor = colorOf(mix(SURFACE.structure, INK, 0.35));
         g.rect(sn(p.x - w / 2), sn(p.y - h / 2), sn(w), sn(h));
         g.fill();
         g.lineWidth = PX;
-        g.strokeColor = colorOf(tint);
+        g.strokeColor = colorOf(EDGE.quiet);
         g.rect(sn(p.x - w / 2), sn(p.y - h / 2), sn(w), sn(h));
         g.stroke();
-        g.fillColor = colorOf(tint, 190);
+        g.fillColor = colorOf(tint, 200);
         for (let i = 0; i < 5; i++) g.rect(sn(p.x - w / 2 + PX + i * PX * 1.4), sn(p.y - PX), PX, PX);
         g.fill();
     }
 
     private drawStationZones(g: Graphics, session: LevelSession): void {
         const active = session.activeRoles;
-        g.fillColor = colorOf(mix(AMBER, INK, 0.42), 90);
+        g.fillColor = colorOf(mix(ROLE.focus, INK, 0.72), 55);
         for (const station of session.stationList) {
             if (!active.has(station.role)) continue;
             const points = stationZonePoints(station.role);
@@ -867,16 +865,16 @@ export class WorldView extends Component {
     /** 中央霓虹徽标：洞里的装饰环，纯视觉。 */
     private drawEmblem(g: Graphics): void {
         const r = EMBLEM_RADIUS;
-        g.fillColor = colorOf(mix([10, 12, 26], INK, 0.2), 235);
+        g.fillColor = colorOf(mix(INK, SURFACE.structure, 0.25), 235);
         g.ellipse(0, 0, r, r);
         g.fill();
         g.lineWidth = PX;
-        g.strokeColor = colorOf(mix(AMBER_DIM, INK, 0.1));
+        g.strokeColor = colorOf(EDGE.quiet);
         g.ellipse(0, 0, r, r);
         g.stroke();
 
         const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.2);
-        g.fillColor = colorOf(mix(AMBER, WHITE, 0.2), 140 + Math.round(pulse * 90));
+        g.fillColor = colorOf(mix(EDGE.normal, WHITE, 0.1), 90 + Math.round(pulse * 60));
         const cells = 28;
         for (let i = 0; i < cells; i++) {
             const angle = (i / cells) * Math.PI * 2;
@@ -887,7 +885,7 @@ export class WorldView extends Component {
         g.fill();
 
         // 内外两道同心虚线，像仪表盘
-        g.fillColor = colorOf(mix(CYAN, INK, 0.45), 170);
+        g.fillColor = colorOf(mix(ROLE.focus, INK, 0.6), 130);
         for (let i = 0; i < 16; i++) {
             const angle = (i / 16) * Math.PI * 2 + this.elapsed * 0.2;
             const x = sn(Math.cos(angle) * (r - PX * 5));
@@ -971,20 +969,21 @@ export class WorldView extends Component {
         if (!g) return;
         const hot = this.dragItem !== null && this.dragPoint !== null && isBinDropHit(this.dragPoint.x, this.dragPoint.y);
         const size = hot ? BIN.size + PX * 2 : BIN.size;
+        // 平时是结构层的中性按钮；只有当手里拖着东西悬在桶上时才转红（那一刻才要提醒「要丢掉了」）
         drawPanel(g, BIN.x - size / 2, BIN.y + size / 2, size, size, {
-            fill: hot ? mix([36, 84, 56], INK, 0.1) : mix([26, 34, 46], INK, 0.1),
-            border: hot ? GREEN : mix(GREEN, INK, 0.45),
-            hi: hot ? WHITE : mix(GREEN, INK, 0.25),
+            fill: hot ? mix(ROLE.dangerDim, INK, 0.35) : SURFACE.structure,
+            border: hot ? ROLE.danger : EDGE.quiet,
+            hi: hot ? mix(ROLE.danger, WHITE, 0.35) : mix(EDGE.normal, INK, 0.25),
             shadow: INK,
             notch: 1,
         });
         if (this.binSprite) {
-            this.binSprite.color = hot ? Color.WHITE : colorOf(mix([180, 220, 190], INK, 0.15));
+            this.binSprite.color = hot ? colorOf(ROLE.danger) : colorOf(tier([168, 178, 200], 'structure'));
             const transform = this.binSprite.node.getComponent(UITransform);
             const scale = hot ? 2.3 : 2;
             if (transform) transform.setContentSize(SPRITE_SIZE.icon.w * PX * scale, SPRITE_SIZE.icon.h * PX * scale);
         }
-        if (this.binLabel) this.binLabel.color = colorOf(hot ? WHITE : mix(GREEN, INK, 0.15));
+        if (this.binLabel) this.binLabel.color = colorOf(hot ? ROLE.danger : TEXT_COLOR.tertiary);
     }
 
     private drawDragGhost(): void {
@@ -1004,7 +1003,7 @@ export class WorldView extends Component {
         }
         const overBin = isBinDropHit(point.x, point.y);
         g.lineWidth = PX;
-        g.strokeColor = colorOf(overBin ? AMBER : WHITE, 190);
+        g.strokeColor = colorOf(overBin ? ROLE.danger : EDGE.hot, 190);
         g.ellipse(sn(point.x), sn(point.y - PX), PX * 7, PX * 7);
         g.stroke();
 

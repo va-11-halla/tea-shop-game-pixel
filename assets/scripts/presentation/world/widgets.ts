@@ -1,6 +1,7 @@
 import { Color, Graphics, Label, Layers, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { PX, sn, snSize } from '../pixel/px';
-import { AMBER, AMBER_DIM, BONE, CYAN_DIM, DIM, INK, LINE, LINE_HI, PANEL, PANEL_HI, WHITE, mix, type RGB } from '../pixel/palette';
+import { AMBER, BONE, INK, WHITE, mix, type RGB } from '../pixel/palette';
+import { NEUTRAL_PANEL, type Tier } from '../pixel/theme';
 import { colorOf } from '../pixel/font';
 
 /**
@@ -140,7 +141,7 @@ export function drawPanel(g: Graphics, x: number, y: number, w: number, h: numbe
         g.stroke();
     }
     if (style.dots) {
-        g.fillColor = colorOf(mix(style.border, WHITE, 0.25), 120);
+        g.fillColor = colorOf(mix(style.border, WHITE, 0.15), 90);
         for (let px = left + PX * 3; px < left + width - PX * 2; px += PX * 4) {
             g.rect(px, top - PX * 2, PX, PX);
             g.fill();
@@ -200,19 +201,32 @@ export function drawHatch(g: Graphics, x: number, y: number, w: number, h: numbe
     g.stroke();
 }
 
-/** 一组常用面板风格，界面各处共用，换皮只改这里。 */
+/**
+ * 面板风格表 —— 全部从 `theme.ts` 的层级阶梯取，界面各处共用，换皮只改这一处。
+ *
+ * 规矩：**边框一律用中性钢色**，不再「一张票一个颜色」。强调色只画在内容上
+ * （焦点青 / 完成柠 / 关注琥珀 / 危险红），所以玩家看到某块面板发亮时，
+ * 那个亮度一定在说「这里有事」，而不是「这是第 2 张票」。
+ */
 export const PANEL_STYLES = {
-    /** 出餐票：深色硬纸 + 青色虚线。 */
-    ticket: { fill: mix(PANEL, INK, 0.35), border: CYAN_DIM, hi: mix(LINE_HI, INK, 0.35), shadow: INK, notch: 2 },
-    /** 吧台槽位：比台面亮一档的金属块。 */
-    slot: { fill: mix(PANEL_HI, INK, 0.2), border: LINE, hi: mix(LINE_HI, INK, 0.2), shadow: INK },
+    /** 出餐票：信息面，切角 + 顶部一条细高光。 */
+    ticket: { ...NEUTRAL_PANEL.card, notch: 2 },
+    /** 吧台槽位：交互面。 */
+    slot: { ...NEUTRAL_PANEL.slot },
     /** 置灰槽位。 */
-    slotOff: { fill: mix(PANEL, INK, 0.5), border: DIM, shadow: INK },
-    /** 页签 / 按钮。 */
-    tab: { fill: mix(PANEL_HI, INK, 0.15), border: LINE, hi: LINE_HI, shadow: INK, notch: 1 },
-    tabActive: { fill: mix(AMBER_DIM, INK, 0.25), border: AMBER, hi: mix(AMBER, WHITE, 0.4), shadow: INK, notch: 1 },
-    /** 弹窗主面板。 */
-    modal: { fill: mix(PANEL, INK, 0.15), border: AMBER_DIM, hi: AMBER, shadow: INK, notch: 3, dots: true },
+    slotOff: { ...NEUTRAL_PANEL.slotOff },
+    /** 页签 / 按钮：结构面，比槽位沉一档。 */
+    tab: { ...NEUTRAL_PANEL.structure, notch: 1 },
+    /** 选中页签：只把描边换成焦点色，不整块换底色。 */
+    tabActive: { ...NEUTRAL_PANEL.slot, border: AMBER, hi: mix(AMBER, WHITE, 0.4), notch: 1 },
+    /** 弹窗主面板：模态层，最亮描边 + 内衬虚线。 */
+    modal: { ...NEUTRAL_PANEL.modal, notch: 3, dots: true },
 } as const;
+
+/** 按景深层直接取一套面板样式（新代码优先用它，语义更直白）。 */
+export function panelStyleOf(level: Tier, notch = 0): PanelStyle {
+    const spec = level === 'modal' ? NEUTRAL_PANEL.modal : NEUTRAL_PANEL.card;
+    return { ...spec, notch };
+}
 
 export { AMBER as PIXEL_AMBER, Color as CcColor };
