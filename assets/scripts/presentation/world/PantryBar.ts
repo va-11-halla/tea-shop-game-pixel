@@ -92,35 +92,35 @@ export class PantryBar {
             g.stroke();
 
             const sprite = spriteAt(this.host, this.sprites, i, 'PantrySprite');
-            const artScale = count > 6 ? 0.44 : 0.52;
+            const artScale = count > 6 ? 0.5 : 0.6;
             showSprite(
                 sprite,
                 ingredientFrame(slot.id),
                 SPRITE_SIZE.ingredient.w * PX * artScale,
                 SPRITE_SIZE.ingredient.h * PX * artScale,
                 center.x,
-                center.y + PX * 3.5,
+                center.y + PX * 7.5,
             );
             sprite.color = slot.usable ? Color.WHITE : colorOf(tier([92, 98, 118], 'ambient'));
 
             const name = labelAt(this.host, this.nameLabels, i, 'PantryName', TEXT_SIZE.body);
             name.string = slot.name;
-            name.fontSize = sn(TEXT_SIZE.body);
-            name.lineHeight = sn(TEXT_SIZE.body) + PX;
+            name.fontSize = sn(PX * 7);
+            name.lineHeight = sn(PX * 8);
             name.color = colorOf(slot.usable ? TEXT_COLOR.secondary : TEXT_COLOR.muted);
             name.horizontalAlign = Label.HorizontalAlign.CENTER;
-            fitLabel(name, w - PX, TEXT_SIZE.body);
+            fitLabel(name, w - PX, 7);
             name.node.setPosition(center.x, center.y - PX * 4, 0);
             name.node.active = true;
 
             const desc = labelAt(this.host, this.descLabels, i, 'PantryDesc', TEXT_SIZE.caption);
             desc.string = slot.process;
-            desc.fontSize = sn(TEXT_SIZE.caption);
-            desc.lineHeight = sn(TEXT_SIZE.caption) + PX;
+            desc.fontSize = sn(PX * 4);
+            desc.lineHeight = sn(PX * 4) + PX;
             desc.color = colorOf(slot.usable ? mix(ROLE.focus, TEXT_COLOR.tertiary, 0.55) : TEXT_COLOR.muted);
             desc.horizontalAlign = Label.HorizontalAlign.CENTER;
-            fitLabel(desc, w - PX, TEXT_SIZE.caption);
-            desc.node.setPosition(center.x, center.y - PX * 7, 0);
+            fitLabel(desc, w - PX, 4);
+            desc.node.setPosition(center.x, center.y - PX * 10.5, 0);
             desc.node.active = true;
         });
         for (let i = count; i < this.nameLabels.length; i++) this.nameLabels[i].node.active = false;
@@ -200,30 +200,30 @@ export class PantryBar {
             showSprite(
                 sprite,
                 containerFrame(kind),
-                SPRITE_SIZE.container.w * PX * 0.62,
-                SPRITE_SIZE.container.h * PX * 0.62,
+                SPRITE_SIZE.container.w * PX * 0.78,
+                SPRITE_SIZE.container.h * PX * 0.78,
                 x,
-                PANTRY.y + PX * 3,
+                PANTRY.y + PX * 7,
             );
             sprite.color = on ? Color.WHITE : colorOf(tier([92, 98, 118], 'ambient'));
 
             const name = labelAt(this.host, this.containerLabels, i, 'ContainerLabel', TEXT_SIZE.body);
             name.string = ui(`ui.world.container_${kind}`);
-            name.fontSize = sn(TEXT_SIZE.body);
-            name.lineHeight = sn(TEXT_SIZE.body) + PX;
+            name.fontSize = sn(PX * 7);
+            name.lineHeight = sn(PX * 8);
             name.color = colorOf(on ? TEXT_COLOR.secondary : TEXT_COLOR.muted);
             name.horizontalAlign = Label.HorizontalAlign.CENTER;
-            fitLabel(name, width - PX, TEXT_SIZE.body);
-            name.node.setPosition(x, PANTRY.y - PX * 3.2, 0);
+            fitLabel(name, width - PX, 7);
+            name.node.setPosition(x, PANTRY.y - PX * 4, 0);
             name.node.active = true;
 
             const desc = labelAt(this.host, this.containerDescLabels, i, 'ContainerDesc', TEXT_SIZE.caption);
             desc.string = on ? ui('ui.world.container_process') : ui('ui.pantry.locked');
-            desc.fontSize = sn(TEXT_SIZE.caption);
-            desc.lineHeight = sn(TEXT_SIZE.caption) + PX;
+            desc.fontSize = sn(PX * 4);
+            desc.lineHeight = sn(PX * 4) + PX;
             desc.color = colorOf(on ? mix(ROLE.focus, TEXT_COLOR.tertiary, 0.55) : TEXT_COLOR.muted);
-            fitLabel(desc, width - PX, TEXT_SIZE.caption);
-            desc.node.setPosition(x, PANTRY.y - PX * 6.4, 0);
+            fitLabel(desc, width - PX, 4);
+            desc.node.setPosition(x, PANTRY.y - PX * 10.5, 0);
             desc.node.active = true;
         });
     }
@@ -257,20 +257,20 @@ export class PantryBar {
             showSprite(
                 sprite,
                 iconFrame(item.icon),
-                SPRITE_SIZE.icon.w * PX * 1.1,
-                SPRITE_SIZE.icon.h * PX * 1.1,
-                left + PX * 4,
-                c.y,
+                SPRITE_SIZE.icon.w * PX * 1.6,
+                SPRITE_SIZE.icon.h * PX * 1.6,
+                c.x,
+                c.y + PX * 6,
             );
 
             const label = labelAt(this.host, this.powerLabels, i, 'PowerLabel', TEXT_SIZE.body);
             label.string = item.name;
-            label.fontSize = sn(TEXT_SIZE.body);
-            label.lineHeight = sn(TEXT_SIZE.body) + PX;
+            label.fontSize = sn(PX * 6);
+            label.lineHeight = sn(PX * 6) + PX;
             label.color = colorOf(TEXT_COLOR.secondary);
             label.horizontalAlign = Label.HorizontalAlign.CENTER;
-            fitLabel(label, w - PX * 9, TEXT_SIZE.body);
-            label.node.setPosition(c.x + PX * 4, c.y, 0);
+            fitLabel(label, w - PX * 3, 6);
+            label.node.setPosition(c.x, c.y - PX * 10, 0);
             label.node.active = true;
         });
     }

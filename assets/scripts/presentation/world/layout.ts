@@ -19,8 +19,13 @@ export interface Point {
     y: number;
 }
 
-/** 传送带：中心 (cx,cy)，half 为中心线到边的距离，track 为履带宽度。 */
-export const BELT = { cx: 0, cy: 0, half: 320, track: 102, slotRadius: PX * 7 };
+/**
+ * 传送带：中心 (cx,cy)，half 为中心线到边的距离，track 为履带宽度。
+ *
+ * 像素版把环放大到 840（外沿 942），左右各留 69px 边距 —— 环心因此腾出一块
+ * 720×720 的「操作岛」，跑堂站在上面，上下也因此不再有整条空带。
+ */
+export const BELT = { cx: 0, cy: 0, half: 420, track: 102, slotRadius: PX * 7 };
 
 /**
  * 相位 → 屏幕坐标（走道中心线）。
@@ -55,14 +60,22 @@ export const PORT_POINTS = {
     output: beltPoint(PORT.output),
 };
 
-/** 出餐卡：三张并排（320×3 + 12×2 = 984，留出两侧边距）。 */
-export const CARD = { width: 320, height: 208, gap: 12, y: 578, maxCount: 3 };
+/** 出餐卡：三张并排（340×3 + 12×2 = 1044），顶到状态条下方、底贴传送带上沿。 */
+export const CARD = { width: 340, height: 244, gap: 12, y: 638, maxCount: 3 };
 
-/** 卡片内部组合行：容器块 + 每味小料块。 */
-export const CARD_CHIP = { width: 54, height: 40, gap: 6, containerWidth: 54, left: 14 };
+/**
+ * 卡片内的半身像窗口。
+ *
+ * 半身像是 26×30 美术像素（156×180 设计像素），1:1 贴上去 —— 像素画一旦缩放
+ * 就会糊，所以窗口按原尺寸开，卡片宽度也跟着它定。
+ */
+export const CARD_BUST = { width: 156, height: 180, left: 4, bottom: 12 };
 
-/** 工作站：四角贴住传送带内侧。w/h 是美术图 32×26 放大后的尺寸。 */
-export const STATION = { w: PX * 32, h: PX * 26, inset: 186 };
+/** 卡片内部组合行：容器块 + 每味小料块（四格刚好铺满右栏 156）。 */
+export const CARD_CHIP = { width: 36, height: 34, gap: 4, containerWidth: 36, left: 176 };
+
+/** 工作站：四角贴住传送带内侧（环放大后 inset 同步外推，保持「压在带沿上」的关系）。 */
+export const STATION = { w: PX * 32, h: PX * 26, inset: 286 };
 
 /** 火候环（美术像素半径）：内圈第一段，外圈第二段。 */
 export const STATION_SLOT = {
@@ -162,21 +175,21 @@ export function cardCenter(index: number, count: number): Point {
  * 整块坐在前景木吧台上（背景图里已经画好台面），这里只排内容。
  */
 export const PANTRY = {
-    /** 分类页签一行。 */
-    tabY: -656,
+    /** 分类页签一行：紧贴吧台上沿。 */
+    tabY: -510,
     tabHeight: 44,
-    tabWidth: 148,
+    tabWidth: 156,
     tabGap: 8,
-    /** 小料 / 容器一行。 */
-    y: -748,
-    height: 104,
+    /** 小料 / 容器一行：紧接页签之下，占满 252..278（art）。 */
+    y: -630,
+    height: 156,
     gap: 8,
-    containerX: [-452, -348],
-    containerWidth: 96,
-    left: -288,
-    right: 506,
+    containerX: [-448, -336],
+    containerWidth: 104,
+    left: -224,
+    right: 512,
     maxSlots: 8,
-    maxWidth: 120,
+    maxWidth: 128,
 } as const;
 
 export function pantryButtonWidth(count: number): number {
@@ -241,8 +254,13 @@ export function tabIndexAt(x: number, y: number, count: number): number {
     return -1;
 }
 
-/** 道具按钮：加时 / 加速。 */
-export const POWERUP = { x: -382, y: -868, width: 150, height: 72, gap: 14, count: 2 };
+/**
+ * 道具按钮：加时 / 加速。
+ *
+ * 一对按钮必须整只落在画布内：上一版 x = −382 时左沿在 −545，屏幕外 5px 是切掉的。
+ * 现在整对从 −528 起，右侧留给垃圾桶，中间空出来给提示文字。
+ */
+export const POWERUP = { x: -374, y: -768, width: 156, height: 108, gap: 14, count: 2 };
 
 export function powerUpCenter(index: number): Point {
     const total = POWERUP.count * POWERUP.width + (POWERUP.count - 1) * POWERUP.gap;
@@ -258,8 +276,11 @@ export function powerUpIndexAt(x: number, y: number): number {
 }
 
 /** 垃圾桶。 */
-export const BIN = { x: 392, y: -868, size: 104 };
-export const BIN_DROP_PAD = { x: 36, y: 36 };
+export const BIN = { x: 396, y: -770, size: 96 };
+export const BIN_DROP_PAD = { x: 40, y: 40 };
+
+/** 提示 / 飘字 / 教程：统一落在吧台台唇的 LED 走马灯凹槽里（art 302..314）。 */
+export const TICKER_Y = -888;
 
 export function isBinHit(x: number, y: number): boolean {
     return inRect(BIN.x, BIN.y, BIN.size, BIN.size, x, y);
@@ -316,8 +337,18 @@ export function modalButtonAt(x: number, y: number, count: number): number {
 /** 带上物品的起手判定半径（物品 84px 宽，取 52 既点得中又不会抢邻格）。 */
 export const BELT_ITEM_HIT_RADIUS = 52;
 
-/** 中央霓虹徽标半径（洞里的装饰，不参与玩法）。 */
-export const EMBLEM_RADIUS = 78;
+/** 环心舞台半径（跑堂站的地方，不参与玩法）：art 26 ≈ 背景里的地台 rx 30。 */
+export const STAGE_RADIUS = PX * 26;
+
+/** 跑堂的站位：环心中央，脚底正好压在舞台上（世界 −18 → art 163）。 */
+export const PORTER_HOME = { x: 0, y: -18 } as const;
+
+/**
+ * 端口文字：往环心方向挪 66，落在环心岛的上下边缘内。
+ *
+ * 往外挪会撞车：投料口外面是吧台页签，出餐口外面是出餐票下沿，两头都只剩 4px。
+ */
+export const PORT_LABEL_OFFSET = 66;
 
 // ---------------------------------------------------------------- 兼容旧接口
 // 像素版不区分正交 / 等距：两种场景跑同一套像素表现，只是覆盖层的强弱不同。

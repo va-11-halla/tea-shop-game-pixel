@@ -1,6 +1,17 @@
 import type { SpriteFrame } from 'cc';
 import { cachedFrame } from './canvas';
 import {
+    BUST_SIZE,
+    CAST,
+    CHIBI_SIZE,
+    CHIBI_WALK_FRAMES,
+    OUTFITS,
+    bustRaster,
+    chibiRaster,
+    type BustMood,
+    type ChibiPose,
+} from './characters';
+import {
     SPRITE_SIZE,
     baristaRaster,
     containerRaster,
@@ -15,6 +26,12 @@ import {
 } from './artBuilders';
 
 export { SPRITE_SIZE, type IconName };
+/** 角色的画布尺寸（美术像素），和 `SPRITE_SIZE` 一起给版式用。 */
+export const CHARACTER_SIZE = {
+    chibi: { w: CHIBI_SIZE.w, h: CHIBI_SIZE.h },
+    bust: { w: BUST_SIZE.w, h: BUST_SIZE.h },
+} as const;
+export type { BustMood, ChibiPose };
 
 /**
  * 素材表：把 `artBuilders.ts` 里画好的点阵缓冲上传成 SpriteFrame，并按 key 缓存。
@@ -52,6 +69,20 @@ export function customerFrame(mood: string): SpriteFrame {
 
 export function neonSignFrame(widthArt: number, tint: NeonName = 'pink'): SpriteFrame {
     return cachedFrame(`neon:${widthArt}:${tint}`, () => neonSignRaster(widthArt, tint));
+}
+
+/** Q 版店员：姿态 × 帧 × 朝向。key 带上朝向，避免正反共用一张图。 */
+export function chibiFrame(outfitIndex: number, pose: ChibiPose, frame = 0, facing: 1 | -1 = -1): SpriteFrame {
+    const outfit = OUTFITS[outfitIndex] ?? OUTFITS[0];
+    return cachedFrame(`chibi:${outfitIndex}:${pose}:${frame % CHIBI_WALK_FRAMES}:${facing}`, () =>
+        chibiRaster(outfit, pose, frame, facing),
+    );
+}
+
+/** 顾客半身像：阵容索引 × 情绪。 */
+export function bustFrame(castIndex: number, mood: BustMood = 'normal'): SpriteFrame {
+    const member = CAST[castIndex % CAST.length];
+    return cachedFrame(`bust:${member.id}:${mood}`, () => bustRaster(member, mood));
 }
 
 /**

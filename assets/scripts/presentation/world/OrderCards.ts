@@ -1,14 +1,15 @@
 import { Graphics, Label, Node, Sprite } from 'cc';
 import type { Order } from '../../domain/order/order';
 import type { ContainerKind } from '../../domain/config/types';
-import { CARD, CARD_CHIP, cardCenter } from './layout';
+import { CARD, CARD_BUST, CARD_CHIP, cardCenter } from './layout';
 import { createUiNode, fitLabel, labelAt, showSprite, spriteAt } from './widgets';
 import { ui } from '../i18n/ui';
 import { PX, sn, snSize } from '../pixel/px';
-import { BONE, INK, mix, shade } from '../pixel/palette';
+import { INK, mix, shade } from '../pixel/palette';
 import { PixelText, colorOf } from '../pixel/font';
 import { EDGE, ROLE, SURFACE, TEXT_COLOR, TEXT_SIZE } from '../pixel/theme';
-import { SPRITE_SIZE, customerFrame, dishFrame } from '../pixel/sprites';
+import { CHARACTER_SIZE, SPRITE_SIZE, bustFrame, dishFrame } from '../pixel/sprites';
+import { castIndexOf, type BustMood } from '../pixel/characters';
 
 export interface DishCardStep {
     id: string;
@@ -26,16 +27,18 @@ export interface DishCardInfo {
 /** 每张卡占 5 个中文标签：菜名 / 容器 / 三味小料中的一个。 */
 const LABELS_PER_CARD = 5;
 const MAX_STEPS = 3;
+/** 卡片右栏可用的宽度（左栏是半身像窗口）。 */
+const INFO_LEFT = CARD_CHIP.left;
 
 /**
  * 出餐票区。
  *
  * 视觉层级：这一块是 L3 信息面 —— 全场最该被读到的内容，所以它靠「底比背景亮一档 +
- * 一道亮顶边 + 一道暗底边」抬起来，而**边框一律中性钢色**。
+ * 一道亮顶边 + 一道暗底边」抬起来，而**边框一律中性钢色**；颜色只表达状态
+ * （柠绿 == 这一味备好了，琥珀 → 红 == 耐心见底）。
  *
- * 早先每张票配一个霓虹色（青 / 洋红 / 琥珀），结果三张票互相打架、还和「焦掉的红」
- * 「完成率的绿」撞色。现在颜色只表达状态：
- *   青 == 还能操作，柠绿 == 这一味备好了，琥珀 → 红 == 耐心见底。
+ * 左栏是顾客半身像（《赛博朋克酒保行动》那种大块头发 + 边缘光的立绘），
+ * 右栏是菜名 / 组合行 / 耐心条。半身像按订单 id 稳定分配 —— 同一张单永远是同一个人。
  */
 export class OrderCards {
     private readonly graphics: Graphics;
@@ -47,7 +50,7 @@ export class OrderCards {
     constructor(private readonly host: Node) {
         this.graphics = createUiNode(host, 'CardGraphics').addComponent(Graphics);
         for (let i = 0; i < CARD.maxCount; i++) {
-            this.times.push(new PixelText(host, `CardTime_${i}`, 'right', 2, BONE));
+            this.times.push(new PixelText(host, `CardTime_${i}`, 'right', 2, INK));
         }
     }
 
@@ -98,49 +101,50 @@ export class OrderCards {
 
             this.drawTicket(g, left, bottom, ratio, urgent, blink);
 
-            // 顾客头像（情绪跟着耐心走）
+            // 顾客半身像：1:1 贴进左栏窗口
+            const bust = CHARACTER_SIZE.bust;
             const face = spriteAt(this.host, this.sprites, spriteIndex++, 'CardFace');
             showSprite(
                 face,
-                customerFrame(order.mood),
-                SPRITE_SIZE.customer.w * PX * 0.58,
-                SPRITE_SIZE.customer.h * PX * 0.58,
-                left + PX * 6,
-                center.y + PX * 8,
+                bustFrame(castIndexOf(order.id), moodOf(order.mood)),
+                bust.w * PX,
+                bust.h * PX,
+                left + CARD_BUST.left + (bust.w * PX) / 2,
+                bottom + CARD_BUST.bottom + (bust.h * PX) / 2,
             );
 
-            // 成品缩略图：先看清「要做出什么」
+            // 成品缩略图：先看清「要做出什么」，放在右栏右上角
             const dishSprite = spriteAt(this.host, this.dishSprites, dishIndex++, 'CardDish');
             showSprite(
                 dishSprite,
                 dishFrame(order.dishId),
-                SPRITE_SIZE.dish.w * PX * 0.58,
-                SPRITE_SIZE.dish.h * PX * 0.58,
-                center.x + CARD.width / 2 - PX * 7,
-                center.y + PX * 8,
+                SPRITE_SIZE.dish.w * PX * 0.7,
+                SPRITE_SIZE.dish.h * PX * 0.7,
+                left + CARD.width - PX * 7,
+                center.y + PX * 13,
             );
 
             const base = i * LABELS_PER_CARD;
-            // 菜名：这一张票的标题，全场字号第二大的东西
+            // 菜名：这张票的标题，右栏最上
             const name = labelAt(this.host, this.labels, base, 'CardLabel', TEXT_SIZE.title);
             name.string = dish ? dish.name : order.dishId;
-            name.fontSize = sn(TEXT_SIZE.title);
-            name.lineHeight = sn(TEXT_SIZE.title) + PX;
+            name.fontSize = sn(PX * 9);
+            name.lineHeight = sn(PX * 10);
             name.color = colorOf(TEXT_COLOR.primary);
             name.horizontalAlign = Label.HorizontalAlign.LEFT;
-            fitLabel(name, 150, TEXT_SIZE.title);
-            name.node.setPosition(left + PX * 14 + 62, center.y + PX * 8, 0);
+            fitLabel(name, CARD.width - INFO_LEFT - PX * 13, 16);
+            name.node.setPosition(left + INFO_LEFT + (CARD.width - INFO_LEFT) / 2 - PX * 2, center.y + PX * 15, 0);
             name.node.active = true;
 
             // 组合行
-            this.drawCombo(g, center.x, center.y, dish, base);
+            this.drawCombo(g, left, center.y, dish, base);
 
-            // 剩余秒数：像素点阵，右边贴齐
+            // 剩余秒数：像素点阵，贴右栏下沿
             const time = this.times[i % this.times.length];
             time.node.active = true;
             time.set(`${Math.ceil(order.patienceRemaining)}s`);
             time.color = ratio > 0.5 ? TEXT_COLOR.secondary : ratio > 0.25 ? ROLE.warn : ROLE.danger;
-            time.setPosition(center.x + CARD.width / 2 - PX * 5, bottom + PX * 9);
+            time.setPosition(left + CARD.width - PX * 5, bottom + PX * 7);
         });
 
         for (let i = visible.length * LABELS_PER_CARD; i < this.labels.length; i++) this.labels[i].node.active = false;
@@ -173,24 +177,34 @@ export class OrderCards {
 
         // 描边：常亮是中性钢色；耐心见底时整圈转红并闪烁
         g.lineWidth = PX;
-        if (urgent) {
-            g.strokeColor = colorOf(ROLE.danger, blink ? 255 : 110);
-        } else {
-            g.strokeColor = colorOf(EDGE.normal);
-        }
+        g.strokeColor = urgent ? colorOf(ROLE.danger, blink ? 255 : 110) : colorOf(EDGE.normal);
         g.rect(sn(left), sn(bottom), snSize(w), snSize(h));
         g.stroke();
 
         // 左侧齿孔：像从打印机撕下来的票
         g.fillColor = colorOf(INK, 220);
-        for (let y = bottom + PX * 7; y < bottom + h - PX * 4; y += PX * 3) {
+        for (let y = bottom + PX * 5; y < bottom + h - PX * 4; y += PX * 3) {
             g.rect(sn(left - PX), sn(y), PX, PX);
         }
         g.fill();
 
+        // 左栏半身像窗口：比票面暗一档的底 + 一圈细框，像一张立在票上的证件照
+        g.fillColor = colorOf(mix(SURFACE.card, INK, 0.42));
+        g.rect(sn(left + CARD_BUST.left - PX), sn(bottom + CARD_BUST.bottom - PX), snSize(CARD_BUST.width + PX * 2), snSize(CARD_BUST.height + PX * 2));
+        g.fill();
+        g.lineWidth = PX;
+        g.strokeColor = colorOf(EDGE.quiet);
+        g.rect(sn(left + CARD_BUST.left - PX), sn(bottom + CARD_BUST.bottom - PX), snSize(CARD_BUST.width + PX * 2), snSize(CARD_BUST.height + PX * 2));
+        g.stroke();
+
+        // 左右栏之间的分隔：一道 1px 竖线，不用色块
+        g.fillColor = colorOf(mix(EDGE.quiet, INK, 0.15), 200);
+        g.rect(sn(left + INFO_LEFT - PX * 2), sn(bottom + PX * 4), PX, snSize(h - PX * 8));
+        g.fill();
+
         // 底部耐心条：底槽压暗，填充色就是状态色（柠 → 琥珀 → 红）
-        const barW = w - PX * 6;
-        const barX = left + PX * 3;
+        const barW = w - INFO_LEFT - PX * 6;
+        const barX = left + INFO_LEFT;
         const barY = bottom + PX * 3;
         g.fillColor = colorOf(mix(INK, EDGE.normal, 0.28));
         g.rect(sn(barX), sn(barY), snSize(barW), PX * 2);
@@ -203,24 +217,23 @@ export class OrderCards {
         g.fill();
     }
 
-    /** 组合行：容器块 + 每一味小料块（备好了亮绿），按配方顺序排。 */
-    private drawCombo(g: Graphics, cx: number, cy: number, dish: DishCardInfo | null, labelBase: number): void {
-        const rowY = cy - PX * 4;
+    /** 组合行：容器块 + 每一味小料块（备好了亮柠绿），按配方顺序排。 */
+    private drawCombo(g: Graphics, left: number, cy: number, dish: DishCardInfo | null, labelBase: number): void {
+        const rowY = cy - PX * 3;
         const chipW = CARD_CHIP.width;
         const chipH = CARD_CHIP.height;
-        const startX = cx - CARD.width / 2 + CARD_CHIP.left + chipW / 2;
-        const containerX = startX;
+        const startX = left + CARD_CHIP.left + chipW / 2;
 
-        this.drawChip(g, containerX, rowY, chipW, chipH, 'idle', false);
+        this.drawChip(g, startX, rowY, chipW, chipH, 'idle', false);
 
         const containerLabel = labelAt(this.host, this.labels, labelBase + 1, 'CardLabel', TEXT_SIZE.caption);
         containerLabel.string = dish ? dish.containerName : '';
-        containerLabel.fontSize = sn(TEXT_SIZE.caption);
-        containerLabel.lineHeight = sn(TEXT_SIZE.caption) + PX;
+        containerLabel.fontSize = sn(PX * 4);
+        containerLabel.lineHeight = sn(PX * 4) + PX;
         containerLabel.color = colorOf(TEXT_COLOR.secondary);
         containerLabel.horizontalAlign = Label.HorizontalAlign.CENTER;
-        fitLabel(containerLabel, chipW - PX, TEXT_SIZE.caption);
-        containerLabel.node.setPosition(containerX, sn(rowY), 0);
+        fitLabel(containerLabel, chipW - PX, 4);
+        containerLabel.node.setPosition(startX, sn(rowY), 0);
         containerLabel.node.active = dish !== null;
 
         if (!dish) {
@@ -246,11 +259,11 @@ export class OrderCards {
             }
 
             label.string = step.name;
-            label.fontSize = sn(TEXT_SIZE.caption);
-            label.lineHeight = sn(TEXT_SIZE.caption) + PX;
+            label.fontSize = sn(PX * 4);
+            label.lineHeight = sn(PX * 4) + PX;
             label.color = colorOf(ready ? ROLE.ready : TEXT_COLOR.secondary);
             label.horizontalAlign = Label.HorizontalAlign.CENTER;
-            fitLabel(label, chipW - PX * 2, TEXT_SIZE.caption);
+            fitLabel(label, chipW - PX * 2, 4);
             label.node.setPosition(x, sn(rowY), 0);
             label.node.active = true;
         }
@@ -273,4 +286,11 @@ export class OrderCards {
             g.fill();
         }
     }
+}
+
+/** 订单情绪 → 半身像情绪（原作的四档表情压到三档）。 */
+function moodOf(mood: string): BustMood {
+    if (mood === 'happy') return 'happy';
+    if (mood === 'angry' || mood === 'rage') return 'angry';
+    return 'normal';
 }

@@ -13,16 +13,22 @@ import {
     BELT,
     BIN,
     CARD,
-    EMBLEM_RADIUS,
+    CARD_BUST,
+    CARD_CHIP,
+    STAGE_RADIUS,
     HUD,
     MODAL,
     PAUSE_BUTTON,
     PANTRY,
+    PORTER_HOME,
+    PORT_LABEL_OFFSET,
+    PORT_POINTS,
     POWERUP,
     STATION,
     STATION_LAYOUT,
     STATION_SLOT,
     STATION_STOCK,
+    TICKER_Y,
     beltPoint,
     beltTangent,
     containerIndexAt,
@@ -46,6 +52,7 @@ import {
     tabWidth,
 } from '../../assets/scripts/presentation/world/layout';
 import { ART_H, ART_W, PX } from '../../assets/scripts/presentation/pixel/px';
+import { BUST_SIZE, CAST, CHIBI_SIZE, OUTFITS, bustRaster, chibiRaster } from '../../assets/scripts/presentation/pixel/characters';
 import {
     SPRITE_SIZE,
     customerRaster,
@@ -157,11 +164,23 @@ describe('工作台', () => {
 describe('出餐票', () => {
     it('三张并排装得下，且左右对称', () => {
         const row = CARD.maxCount * CARD.width + (CARD.maxCount - 1) * CARD.gap;
-        assert.ok(row <= HALF_W * 2 - 48, `票根一行 ${row} 太宽`);
+        // 卡片顶到左右各留一条窄边（18px），既撑满屏宽又不会贴边被裁
+        assert.ok(row <= HALF_W * 2 - PX * 4, `票根一行 ${row} 太宽`);
+        assert.ok(row >= HALF_W * 2 - PX * 16, `票根一行 ${row} 太窄，两边会漏出背景`);
         const left = cardCenter(0, CARD.maxCount);
         const right = cardCenter(CARD.maxCount - 1, CARD.maxCount);
         assert.equal(left.x, -right.x);
         assert.equal(left.y, right.y);
+    });
+
+    it('卡片半身像窗口 1:1 装得下 26×30 的画布，且不压住右栏', () => {
+        assert.equal(CARD_BUST.width, BUST_SIZE.w * PX);
+        assert.equal(CARD_BUST.height, BUST_SIZE.h * PX);
+        assert.ok(CARD_BUST.left + CARD_BUST.width + PX * 2 <= CARD_CHIP.left, '半身像窗口压到右栏');
+        assert.ok(CARD_BUST.bottom + CARD_BUST.height + PX * 2 <= CARD.height, '半身像窗口顶出票面');
+        // 右栏：一个容器块 + 3 味小料刚好铺满
+        const chips = CARD_CHIP.width * 4 + CARD_CHIP.gap * 3;
+        assert.ok(CARD_CHIP.left + chips <= CARD.width - PX, `组合行 ${chips} 撑出票面`);
     });
 
     it('三张票不互相压住', () => {
@@ -170,6 +189,17 @@ describe('出餐票', () => {
             const cur = cardCenter(i, CARD.maxCount);
             assert.ok(cur.x - prev.x >= CARD.width, '出餐票重叠');
         }
+    });
+
+    it('票面整段填在招牌与传送带之间，上下不留空带', () => {
+        const top = CARD.y + CARD.height / 2;
+        const bottom = CARD.y - CARD.height / 2;
+        // 上沿贴着招牌横梁（art SCENE.signY + signH）
+        const signBottom = designY(SCENE.signY + SCENE.signH);
+        assert.ok(top - signBottom <= PX * 3, `票顶离招牌 ${top - signBottom}，漏出一条空带`);
+        // 下沿贴着传送带外沿（outer = half + track/2）
+        const beltTop = BELT.half + BELT.track / 2;
+        assert.ok(bottom - beltTop <= PX * 8, `票底离传送带 ${bottom - beltTop}，漏出一条空带`);
     });
 });
 
@@ -337,6 +367,128 @@ describe('场景图', () => {
     });
 
     it('徽标半径小于环内空当', () => {
-        assert.ok(EMBLEM_RADIUS * 2 < (BELT.half - BELT.track / 2) * 2);
+        assert.ok(STAGE_RADIUS * 2 < (BELT.half - BELT.track / 2) * 2);
+    });
+});
+
+describe('纵向节奏（不留空带）', () => {
+    /** 某一行在屏幕上的占位（世界 y，中心 ± 半高）。 */
+    function band(centerY: number, height: number): { top: number; bottom: number } {
+        return { top: centerY + height / 2, bottom: centerY - height / 2 };
+    }
+
+    it('吧台四行从上到下排满，互不重叠', () => {
+        const tabs = band(PANTRY.tabY, PANTRY.tabHeight);
+        const slots = band(PANTRY.y, PANTRY.height);
+        const props = band(POWERUP.y, POWERUP.height);
+        const ticker = band(TICKER_Y, PX * 5);
+
+        assert.ok(tabs.bottom >= slots.top, `页签压到槽位：${tabs.bottom} vs ${slots.top}`);
+        assert.ok(slots.bottom >= props.top, `槽位压到道具：${slots.bottom} vs ${props.top}`);
+        assert.ok(props.bottom > ticker.top, `道具压到走马灯：${props.bottom} vs ${ticker.top}`);
+        // 页签上沿要贴住吧台上沿（背景里 counterY）
+        const counterTop = designY(SCENE.counterY);
+        assert.ok(Math.abs(tabs.top - counterTop) <= PX * 2, `页签离吧台上沿 ${tabs.top - counterTop}`);
+    });
+
+    it('走马灯条把屏幕最底下那条空带吃掉，底边不再露黑', () => {
+        const ticker = band(TICKER_Y, PX * 5);
+        // 走马灯下沿到屏幕底边之间的台唇厚度
+        const lipDepth = ticker.bottom + HALF_H;
+        assert.ok(lipDepth <= PX * 12, `走马灯之下还剩 ${lipDepth}px`);
+        assert.ok(lipDepth >= PX * 3, `走马灯贴到屏幕底边只有 ${lipDepth}px`);
+        // 凹槽本身在背景里是画出来的（art ticker.y .. +h）
+        const grooveTop = designY(SCENE.ticker.y);
+        assert.ok(ticker.top <= grooveTop + PX, '走马灯文字顶出凹槽');
+        assert.ok(ticker.bottom >= designY(SCENE.ticker.y + SCENE.ticker.h) - PX * 2, '走马灯文字沉到凹槽下方');
+    });
+
+    it('传送带外沿顶到吧台上沿，中间不留一整条背景', () => {
+        const outer = BELT.half + BELT.track / 2;
+        const counterTop = designY(SCENE.counterY);
+        assert.ok(counterTop - (-outer) <= PX * 4, `带外沿到吧台还有 ${counterTop + outer}px`);
+    });
+
+    it('环心岛把传送带内圈填满（不是留一个洞）', () => {
+        const inner = BELT.half - BELT.track / 2;
+        const islandHalf = (SCENE.island.w * PX) / 2;
+        assert.ok(Math.abs(islandHalf * 2 - inner * 2) <= PX * 4, `岛 ${islandHalf * 2} 与内圈 ${inner * 2} 对不齐`);
+    });
+});
+
+describe('环心跑堂', () => {
+    it('脚底踩在舞台上（不是悬在台上方）', () => {
+        const stageCenterY = designY(SCENE.stage.cy);
+        const stageHalfH = SCENE.stage.ry * PX;
+        assert.ok(Math.abs(PORTER_HOME.y - stageCenterY) < stageHalfH, `站位 ${PORTER_HOME.y} 掉出舞台`);
+        // 世界 y 向上：脚底应比台心高一点（站在台面上，不是台沿外）
+        assert.ok(PORTER_HOME.y > stageCenterY, '站位在台心之下，看着像站在台子外');
+        assert.ok(PORTER_HOME.y < stageCenterY + stageHalfH, '站位越过台子上沿');
+    });
+
+    it('舞台半径与背景画的地台对得上（呼吸灯不会露到台外）', () => {
+        assert.ok(Math.abs(STAGE_RADIUS - SCENE.stage.rx * PX) <= PX * 4, `STAGE_RADIUS ${STAGE_RADIUS} 与地台 rx 不符`);
+    });
+
+    it('跑堂站在盒子中间，不会压到四台机器与端口', () => {
+        for (const { role, center } of STATION_LAYOUT) {
+            const dx = Math.abs(center.x - PORTER_HOME.x);
+            const dy = Math.abs(center.y - PORTER_HOME.y);
+            assert.ok(dx > STAGE_RADIUS || dy > STATION.h, `${role} 与跑堂站位重叠`);
+        }
+    });
+
+    it('端口文字往环心方向让，不压页签也不压票面', () => {
+        const half = PX * 2;
+        const inputLabel = { top: PORT_POINTS.input.y + PORT_LABEL_OFFSET + half, bottom: PORT_POINTS.input.y + PORT_LABEL_OFFSET - half };
+        const outputLabel = { top: PORT_POINTS.output.y - PORT_LABEL_OFFSET + half, bottom: PORT_POINTS.output.y - PORT_LABEL_OFFSET - half };
+        // 投料口：字的底边要高于页签上沿
+        assert.ok(inputLabel.bottom > PANTRY.tabY + PANTRY.tabHeight / 2, `投料口文字压到吧台页签（${inputLabel.bottom}）`);
+        // 出餐口：字的顶边要低于票面下沿
+        assert.ok(outputLabel.top < CARD.y - CARD.height / 2, `出餐口文字压到出餐票（${outputLabel.top}）`);
+        // 两端都落在环心岛内，不会跑到履带上
+        assert.ok(inputLabel.bottom > designY(SCENE.island.y + SCENE.island.h), '投料口文字掉出岛外');
+        assert.ok(outputLabel.top < designY(SCENE.island.y), '出餐口文字掉出岛外');
+    });
+});
+
+describe('角色素材', () => {
+    it('Q 版画布没有多余空行：脚底就是最后一行', () => {
+        for (const pose of ['idle', 'walk', 'reach', 'carry', 'toss'] as const) {
+            const art = chibiRaster(OUTFITS[0], pose, 0, -1);
+            assert.equal(art.w, CHIBI_SIZE.w);
+            assert.equal(art.h, CHIBI_SIZE.h);
+            let bottom = -1;
+            for (let y = 0; y < art.h; y++) {
+                for (let x = 0; x < art.w; x++) {
+                    if (art.data[(y * art.w + x) * 4 + 3] > 0) bottom = Math.max(bottom, y);
+                }
+            }
+            assert.equal(bottom, art.h - 1, `${pose} 画布底部空了 ${art.h - 1 - bottom} 行`);
+        }
+    });
+
+    it('Q 版：换了姿态 / 朝向，像素确实不一样', () => {
+        const base = Array.from(chibiRaster(OUTFITS[0], 'idle', 0, -1).data).join(',');
+        const carried = Array.from(chibiRaster(OUTFITS[0], 'carry', 0, -1).data).join(',');
+        const flipped = Array.from(chibiRaster(OUTFITS[0], 'idle', 0, 1).data).join(',');
+        assert.notEqual(base, carried, 'carry 和 idle 一模一样');
+        assert.notEqual(base, flipped, '左右朝向没镜像');
+        // 三套配色必须真的不同
+        const looks = new Set(OUTFITS.map((o) => Array.from(chibiRaster(o, 'idle', 0, -1).data).join(',')));
+        assert.equal(looks.size, OUTFITS.length, '有角色长得一模一样');
+    });
+
+    it('半身像：1:1 贴进卡片窗口，三种情绪互不相同', () => {
+        assert.equal(BUST_SIZE.w * PX, CARD_BUST.width);
+        assert.equal(BUST_SIZE.h * PX, CARD_BUST.height);
+        const member = CAST[0];
+        const shots = (['normal', 'happy', 'angry'] as const).map((mood) => Array.from(bustRaster(member, mood).data).join(','));
+        assert.equal(new Set(shots).size, 3, '情绪没有表现出差别');
+    });
+
+    it('八位顾客各有各的脸，不会撞脸', () => {
+        const faces = new Set(CAST.map((member) => Array.from(bustRaster(member, 'normal').data).join(',')));
+        assert.equal(faces.size, CAST.length, '有顾客长得一模一样');
     });
 });

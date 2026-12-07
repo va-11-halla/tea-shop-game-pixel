@@ -26,8 +26,11 @@ import {
     BELT_ITEM_HIT_RADIUS,
     BIN,
     CARD,
-    EMBLEM_RADIUS,
+    PORTER_HOME,
+    PORT_LABEL_OFFSET,
     PORT_POINTS,
+    STAGE_RADIUS,
+    TICKER_Y,
     containerIndexAt,
     isBinDropHit,
     isBinHit,
@@ -36,6 +39,7 @@ import {
     powerUpIndexAt,
     setLayoutMode,
     setViewport,
+    stationCenter,
     stationSlotAt,
     stationZonePoints,
     tabIndexAt,
@@ -52,14 +56,17 @@ import {
     spriteAt,
 } from './widgets';
 import { Workstations } from './Workstations';
+import { Porter } from './porterState';
 import { OrderCards, type DishCardInfo } from './OrderCards';
 import { PantryBar, type PantrySlot, type PantryTab } from './PantryBar';
 import { resolvePantryIndex } from './pantryPages';
 import { PX, sn } from '../pixel/px';
 import {
     AMBER,
+    AMBER_DIM,
     BONE,
     CYAN,
+    PINK,
     GREEN,
     INK,
     RED,
@@ -67,9 +74,9 @@ import {
     WHITE,
     mix,
 } from '../pixel/palette';
-import { EDGE, ROLE, SURFACE, TEXT_COLOR, TEXT_SIZE, tier } from '../pixel/theme';
+import { EDGE, ROLE, SURFACE, TEXT_COLOR, tier } from '../pixel/theme';
 import { PixelText, colorOf } from '../pixel/font';
-import { SPRITE_SIZE, containerFrame, dishFrame, iconFrame, ingredientFrame } from '../pixel/sprites';
+import { CHARACTER_SIZE, SPRITE_SIZE, chibiFrame, containerFrame, dishFrame, iconFrame, ingredientFrame } from '../pixel/sprites';
 import { backgroundFrame, crtOverlayFrame } from '../pixel/sceneArt';
 
 const { ccclass, property } = _decorator;
@@ -150,6 +157,11 @@ export class WorldView extends Component {
     private binLabel: Label | null = null;
     private binSprite: Sprite | null = null;
 
+    /** 环心跑堂：状态机 + 贴图。 */
+    private readonly porter = new Porter(PORTER_HOME);
+    private porterSprite: Sprite | null = null;
+    private porterCargo: Sprite | null = null;
+
     private pantryTabIndex = 0;
     private dragItem: BeltItem | null = null;
     private dragPoint: Vec3 | null = null;
@@ -203,6 +215,7 @@ export class WorldView extends Component {
         this.orderCards = new OrderCards(createUiNode(this.node, 'CardsHost'));
         this.pantryBar = new PantryBar(createUiNode(this.node, 'PantryHost'));
 
+        this.createPorter();
         this.createBin();
         this.flashGraphics = createUiNode(this.node, 'DangerFlash').addComponent(Graphics);
         this.dragGraphics = createUiNode(this.node, 'DragGhost').addComponent(Graphics);
@@ -245,14 +258,14 @@ export class WorldView extends Component {
         const transform = node.getComponent(UITransform);
         if (transform) transform.setContentSize(1080, 1920);
 
-        // 招牌文字（背景图里只有霓虹框，名字用 Label 叠上去更像灯管）。
-        // 层级：这是品牌装饰，字号与亮度都必须低于出餐票上的菜名，否则就成了「最响的是店名」。
-        this.shopLabel = createLabel(this.node, 'ShopName', 0, 796, TEXT_SIZE.title);
-        this.shopLabel.color = colorOf(mix(ROLE.decorDim, TEXT_COLOR.primary, 0.35));
+        // 招牌文字：写进横梁中间的灯箱（art 14..32 → 世界 852..816）。
+        // 层级：品牌装饰，字号与亮度都低于出餐票上的菜名，不能让店名成为最响的字。
+        this.shopLabel = createLabel(this.node, 'ShopName', 0, 843, 60);
+        this.shopLabel.color = colorOf(mix(ROLE.decorDim, TEXT_COLOR.primary, 0.4));
         this.shopLabel.string = ui('ui.shop.name');
         const shopSub = new PixelText(this.node, 'ShopSub', 'center', 1, mix(ROLE.decorDim, TEXT_COLOR.tertiary, 0.6));
         shopSub.set('NIGHT DESSERT BAR');
-        shopSub.setPosition(sn(0), sn(762));
+        shopSub.setPosition(sn(0), sn(792));
     }
 
     /** CRT 覆盖层：扫描线 + 噪点，压在世界上、HUD 下。 */
@@ -268,19 +281,37 @@ export class WorldView extends Component {
     private createPortLabels(): void {
         const input = PORT_POINTS.input;
         const output = PORT_POINTS.output;
-        const inputLabel = createLabel(this.beltLabelHost ?? this.node, 'PortInput', input.x, input.y - 62, 18);
-        const outputLabel = createLabel(this.beltLabelHost ?? this.node, 'PortOutput', output.x, output.y + 62, 18);
+        // 标签往环心方向让 60px：投料口的字原本压到吧台页签，出餐口的字压到出餐票下沿
+        const inputLabel = createLabel(this.beltLabelHost ?? this.node, 'PortInput', input.x, input.y + PORT_LABEL_OFFSET, 24);
+        const outputLabel = createLabel(this.beltLabelHost ?? this.node, 'PortOutput', output.x, output.y - PORT_LABEL_OFFSET, 24);
         inputLabel.color = colorOf(mix(ROLE.focus, TEXT_COLOR.primary, 0.25));
         outputLabel.color = colorOf(mix(ROLE.ready, TEXT_COLOR.primary, 0.2));
         this.portLabels = [inputLabel, outputLabel];
 
-        // 中央徽标：洞里的一块霓虹告示
-        const emblemOpen = new PixelText(this.node, 'EmblemOpen', 'center', 2, mix(EDGE.bright, TEXT_COLOR.primary, 0.2));
+        // 营业状态：挪到招牌横梁两端的小灯牌上（左「营业中」、右「OPEN」），环心留给跑堂
+        const emblemOpen = new PixelText(this.node, 'EmblemOpen', 'center', 1, mix(PINK, TEXT_COLOR.primary, 0.35));
         emblemOpen.set('OPEN');
-        emblemOpen.setPosition(0, sn(6));
-        this.emblemHint = createLabel(this.node, 'EmblemHint', 0, sn(-24), 12);
-        this.emblemHint.color = colorOf(TEXT_COLOR.tertiary);
+        emblemOpen.setPosition(sn(450), sn(822));
+        this.emblemHint = createLabel(this.node, 'EmblemHint', -450, 822, 20);
+        this.emblemHint.color = colorOf(mix(AMBER_DIM, TEXT_COLOR.primary, 0.35));
         this.emblemHint.string = ui('ui.shop.open');
+    }
+
+    /** 环心跑堂：一个贴图节点 + 手上那件东西的贴图节点。 */
+    private createPorter(): void {
+        const host = createUiNode(this.node, 'PorterHost');
+        const chibi = CHARACTER_SIZE.chibi;
+        this.porterSprite = spriteAt(host, [], 0, 'PorterSprite');
+        showSprite(
+            this.porterSprite,
+            chibiFrame(0, 'idle', 0, -1),
+            chibi.w * PX,
+            chibi.h * PX,
+            sn(PORTER_HOME.x),
+            sn(PORTER_HOME.y + (chibi.h * PX) / 2),
+        );
+        this.porterCargo = spriteAt(host, [], 1, 'PorterCargo');
+        this.porterCargo.node.active = false;
     }
 
     private createBin(): void {
@@ -288,7 +319,7 @@ export class WorldView extends Component {
         this.binSprite = spriteAt(host, [], 0, 'BinIcon');
         this.binSprite.spriteFrame = iconFrame('trash');
         const transform = this.binSprite.node.getComponent(UITransform);
-        if (transform) transform.setContentSize(SPRITE_SIZE.icon.w * PX * 2, SPRITE_SIZE.icon.h * PX * 2);
+        if (transform) transform.setContentSize(SPRITE_SIZE.icon.w * PX * 1.7, SPRITE_SIZE.icon.h * PX * 1.7);
         this.binSprite.node.setPosition(sn(BIN.x), sn(BIN.y), 0);
         this.binLabel = createLabel(host, 'BinLabel', BIN.x, BIN.y - 46, 12);
         this.binLabel.color = colorOf(TEXT_COLOR.tertiary);
@@ -296,19 +327,21 @@ export class WorldView extends Component {
     }
 
     private createHintLabels(): void {
-        this.hintLabel = createLabel(this.node, 'HintLabel', 0, 452, 18);
+        // 三条文字共用吧台台唇里的 LED 走马灯凹槽（art 302..314），一排只出一条，
+        // 既把最底下那条空带填掉，也不会和上面的槽位抢地方。
+        this.hintLabel = createLabel(this.node, 'HintLabel', 0, TICKER_Y, 30);
         this.hintLabel.color = colorOf(BONE);
-        fitLabel(this.hintLabel, 980, 18);
+        fitLabel(this.hintLabel, 980, 30);
 
-        this.toastLabel = createLabel(this.node, 'ToastLabel', 0, 414, 18);
+        this.toastLabel = createLabel(this.node, 'ToastLabel', 0, TICKER_Y, 30);
         this.toastLabel.color = colorOf(ROLE.warn);
         this.toastLabel.node.active = false;
-        fitLabel(this.toastLabel, 900, 18);
+        fitLabel(this.toastLabel, 900, 30);
 
-        this.tutorialLabel = createLabel(this.node, 'TutorialLabel', 0, 452, 18);
+        this.tutorialLabel = createLabel(this.node, 'TutorialLabel', 0, TICKER_Y, 30);
         this.tutorialLabel.color = colorOf(mix(CYAN, WHITE, 0.35));
         this.tutorialLabel.node.active = false;
-        fitLabel(this.tutorialLabel, 1000, 18);
+        fitLabel(this.tutorialLabel, 1000, 30);
     }
 
     override onDestroy(): void {
@@ -333,6 +366,7 @@ export class WorldView extends Component {
         this.drawDangerFlash(dt);
 
         this.drawBelt();
+        this.updatePorter(dt);
         this.drawBin();
         this.drawDragGhost();
         this.orderCards?.render(
@@ -479,17 +513,22 @@ export class WorldView extends Component {
         if (!entry) return;
         this.dragItem = entry.item;
         this.dragPoint = local;
+        this.porter.followPointer(local.x, local.y - PX * 20);
     }
 
     private onTouchMove(event: EventTouch): void {
         if (!this.dragItem) return;
         const local = this.toLocal(event);
-        if (local) this.dragPoint = local;
+        if (local) {
+            this.dragPoint = local;
+            this.porter.followPointer(local.x, local.y - PX * 20);
+        }
     }
 
     private onTouchCancel(): void {
         this.dragItem = null;
         this.dragPoint = null;
+        this.porter.endFollow();
     }
 
     private onTouchEnd(event: EventTouch): void {
@@ -501,6 +540,7 @@ export class WorldView extends Component {
         if (dragged) {
             this.dragItem = null;
             this.dragPoint = null;
+            this.porter.endFollow();
             if (!isBinDropHit(local.x, local.y)) return;
             if (scene?.discardBeltItem(dragged)) {
                 this.sfx?.play('discard');
@@ -588,6 +628,7 @@ export class WorldView extends Component {
         if (slot.state === 'ready') {
             const result = scene.collectFromStation(hit.role, hit.index);
             if (result === 'ok') {
+                this.porter.gesture(stationCenter(hit.role));
                 this.sfx?.play('serve');
                 this.toast(ui('ui.world.toast_collected'));
             } else if (result === 'no_room') {
@@ -643,6 +684,7 @@ export class WorldView extends Component {
         }
         const result = scene.launchIngredient(slot.id);
         if (result.ok) {
+            this.porter.gesture(PORT_POINTS.input);
             this.sfx?.play('launch');
             this.advanceTutorial();
         } else {
@@ -664,6 +706,7 @@ export class WorldView extends Component {
         }
         const result = scene.dispenseContainer(kind);
         if (result.ok) {
+            this.porter.gesture(PORT_POINTS.input);
             this.sfx?.play('launch');
             this.advanceTutorial();
         } else {
@@ -696,6 +739,7 @@ export class WorldView extends Component {
         const scene = this.mainScene;
         if (!scene) return;
         for (const served of scene.drainServed()) {
+            this.porter.enqueue({ kind: 'serve', target: PORT_POINTS.output, cargo: served.dishId });
             const p = beltPoint(served.phase);
             this.sfx?.play('serve');
             this.spawnFloat(p.x, p.y + 40, `+${served.reward}`, AMBER);
@@ -763,6 +807,34 @@ export class WorldView extends Component {
 
     // ---------------------------------------------------------------- 绘制：传送带
 
+    /** 推进跑堂状态机，并把姿态贴上去。 */
+    private updatePorter(dt: number): void {
+        const p = this.porter;
+        p.update(dt);
+        const sprite = this.porterSprite;
+        if (!sprite) return;
+        const chibi = CHARACTER_SIZE.chibi;
+        showSprite(
+            sprite,
+            chibiFrame(0, p.pose, p.frame, p.facing),
+            chibi.w * PX,
+            chibi.h * PX,
+            sn(p.x),
+            sn(p.y + (chibi.h * PX) / 2),
+        );
+        sprite.color = Color.WHITE;
+
+        const cargo = this.porterCargo;
+        if (!cargo) return;
+        if (p.cargo) {
+            // 端在胸前：Q 版 24 格高，手在离脚 9~10 格的位置，19 格已经高过头顶了
+            showSprite(cargo, dishFrame(p.cargo), PX * 13, PX * 13, sn(p.x), sn(p.y + PX * 10));
+            cargo.node.active = true;
+        } else {
+            cargo.node.active = false;
+        }
+    }
+
     private drawBelt(): void {
         const g = this.beltGraphics;
         if (!g) return;
@@ -772,8 +844,9 @@ export class WorldView extends Component {
         const outer = half + track / 2;
         const inner = half - track / 2;
 
-        // 四条履带段（角上重叠没关系，同色）
-        g.fillColor = colorOf(mix(STEEL_DARK, INK, 0.45));
+        // 四条履带段（角上重叠没关系，同色）。
+        // 亮度要明显高于环心地面：环与岛都是暗色时，整块中间会糊成一个洞。
+        g.fillColor = colorOf(mix(STEEL_DARK, INK, 0.12));
         g.rect(sn(cx - outer), sn(cy + inner), sn(outer * 2), sn(track));
         g.rect(sn(cx - outer), sn(cy - outer), sn(outer * 2), sn(track));
         g.rect(sn(cx - outer), sn(cy - inner), sn(track), sn(inner * 2));
@@ -782,11 +855,16 @@ export class WorldView extends Component {
 
         // 内外沿：外侧高光 + 内侧阴影，让环有厚度
         g.lineWidth = PX;
-        g.strokeColor = colorOf(mix(EDGE.normal, INK, 0.25));
+        g.strokeColor = colorOf(mix(EDGE.bright, INK, 0.4));
         g.rect(sn(cx - outer), sn(cy - outer), sn(outer * 2), sn(outer * 2));
         g.stroke();
-        g.strokeColor = colorOf(mix(INK, EDGE.quiet, 0.35));
+        g.strokeColor = colorOf(mix(EDGE.quiet, INK, 0.2));
         g.rect(sn(cx - inner), sn(cy - inner), sn(inner * 2), sn(inner * 2));
+        g.stroke();
+        // 带面靠内一侧再压一道暗边，环心那块「岛」才有边
+        g.lineWidth = PX;
+        g.strokeColor = colorOf(INK, 170);
+        g.rect(sn(cx - inner - PX * 2), sn(cy - inner - PX * 2), sn((inner + PX * 2) * 2), sn((inner + PX * 2) * 2));
         g.stroke();
 
         const session = this.session;
@@ -829,7 +907,7 @@ export class WorldView extends Component {
         // 端口：结构底板，只有缺口箭头带语义色（投料=焦点青，出餐=完成柠）
         this.drawPort(g, PORT_POINTS.input, ROLE.focus);
         this.drawPort(g, PORT_POINTS.output, ROLE.ready);
-        this.drawEmblem(g);
+        this.drawStage(g);
 
         this.drawItems(session);
     }
@@ -862,36 +940,21 @@ export class WorldView extends Component {
         g.fill();
     }
 
-    /** 中央霓虹徽标：洞里的装饰环，纯视觉。 */
-    private drawEmblem(g: Graphics): void {
-        const r = EMBLEM_RADIUS;
-        g.fillColor = colorOf(mix(INK, SURFACE.structure, 0.25), 235);
-        g.ellipse(0, 0, r, r);
-        g.fill();
-        g.lineWidth = PX;
-        g.strokeColor = colorOf(EDGE.quiet);
-        g.ellipse(0, 0, r, r);
-        g.stroke();
-
-        const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.2);
-        g.fillColor = colorOf(mix(EDGE.normal, WHITE, 0.1), 90 + Math.round(pulse * 60));
-        const cells = 28;
-        for (let i = 0; i < cells; i++) {
-            const angle = (i / cells) * Math.PI * 2;
-            const x = sn(Math.cos(angle) * (r - PX * 2));
-            const y = sn(Math.sin(angle) * (r - PX * 2));
-            g.rect(x - PX / 2, y - PX / 2, PX, PX);
-        }
+    /**
+     * 环心舞台的动态部分：跑堂脚下的影子和一圈呼吸灯边。
+     *
+     * 地台本体画在背景图里（`sceneBuilders.drawIsland`），这里只补「活的」那一点：
+     * 影子跟着人走，灯边随时间呼吸 —— 于是环心看着像有人在岗，而不是一块空地。
+     */
+    private drawStage(g: Graphics): void {
+        const p = this.porter;
+        g.fillColor = colorOf(INK, 150);
+        g.ellipse(sn(p.x), sn(p.y - PX), sn(STAGE_RADIUS * 0.62), sn(STAGE_RADIUS * 0.2));
         g.fill();
 
-        // 内外两道同心虚线，像仪表盘
-        g.fillColor = colorOf(mix(ROLE.focus, INK, 0.6), 130);
-        for (let i = 0; i < 16; i++) {
-            const angle = (i / 16) * Math.PI * 2 + this.elapsed * 0.2;
-            const x = sn(Math.cos(angle) * (r - PX * 5));
-            const y = sn(Math.sin(angle) * (r - PX * 5));
-            g.rect(x, y, PX, PX);
-        }
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.0);
+        g.fillColor = colorOf(mix(ROLE.focus, INK, 0.72), 26 + Math.round(pulse * 54));
+        g.ellipse(sn(PORTER_HOME.x), sn(PORTER_HOME.y - PX), sn(STAGE_RADIUS * 1.15), sn(STAGE_RADIUS * 0.34));
         g.fill();
     }
 
@@ -1223,8 +1286,8 @@ export class WorldView extends Component {
         return this.mainScene?.configDish(dishId)?.patienceSeconds ?? 0;
     }
 
-    /** 中央徽标的尺寸（美术像素），给测试与调试用。 */
-    static emblemRadius(): number {
-        return EMBLEM_RADIUS;
+    /** 环心舞台半径，给测试与调试用。 */
+    static stageRadius(): number {
+        return STAGE_RADIUS;
     }
 }
